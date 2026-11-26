@@ -514,6 +514,14 @@ cut_side = ["top", 80, 160], cut_bottom = ["top", 180, 180]}` **58.0%** (with `l
 56.6 / 55.1%; the hidden by their top: 53.0-53.5%). The barn sets that `link_points`, its cut boxes weighed in
 full. One recording of 30 min, the heights fitted on it: check on another (`trial --relink`).
 
+**A cow's own height: tried, not kept.** Where one cow's two rays through whole boxes meet: 74 cm (median; 10th-90th
+48-91), within one cow over a minute 6 cm apart, cow to cow 10 cm - so her own height (a joined cow's, the median of
+her last 2-10 minutes) changes little: offline, the labels as perfect tracks, the partner nearest 78.0 -> 79.8%,
+and `body_height_*` 70 / 85 instead of 55 / 90 as much (79.3%) with no code. `trial --relink` (barn_rec.toml with
+the `link_points` above, 58.0%): the cow's height over 120 / 300 / 600 s 53.5 / 53.6 / 56.3%, heights 70 / 85
+55.8%, both 51.2% - more of a cow on both cameras on one track (59 -> 63-65%), more neighbours joined. Not in the
+code; 55 / 90 stay.
+
 **One swap must not keep a cow apart for good (`link_strayed`, 10).** Two tracks of one camera that lived
 at the same time are never one cow - so when a camera's track of a joined cow swapped onto her neighbour and
 went on there, the cow's new track on that camera could never join her other camera's again: her old track
