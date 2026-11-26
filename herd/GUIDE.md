@@ -531,6 +531,13 @@ where two neighbours are within 1.5x of each other 51.7 -> 55.9%. `trial --relin
 `link_points` above, 58.0%): veto 20 / 40 / 60: 56.4 / 59.2 / 59.5%, **80-240: 59.9%**; the same sum added to the
 pair's evidence instead (x 0.5, x 1): 58.0 / 58.6%, not kept. The barn sets 80.
 
+**Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
+`trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
+50.5% (0.1 with `link_sigma = 20`: 57.3%); `link_px` 4 / 8 / 12 with `link_sigma = 30`: 52.3 / 58.7 / 58.6%, 8 with
+`link_sigma` 20 / its default: 58.6 / 52.0%. At `link_px = 8`, `link_sigma = 30` fewer moments of two cows on one
+track (23 -> 16%) and more of a cow on both cameras on one track (59 -> 68%), but IDF1 a point lower and its
+neighbours anywhere from 52 to 59: it stays off.
+
 **One swap must not keep a cow apart for good (`link_strayed`, 10).** Two tracks of one camera that lived
 at the same time are never one cow - so when a camera's track of a joined cow swapped onto her neighbour and
 went on there, the cow's new track on that camera could never join her other camera's again: her old track
