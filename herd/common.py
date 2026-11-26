@@ -173,7 +173,7 @@ DEFAULTS = {
             "link_points": {},
             # link_group_veto > 0 (llr): a pair of tracks weighed with the other cameras of their two groups - the
             # recent evidence between those tracks: under -link_group_veto the pair is not joined (a third camera saw
-            # the two cows apart). The barn (relink 09 Nov): 80
+            # the two cows apart). Off: +1.9 IDF1 on one relink, nothing on two others (GUIDE)
             "link_group_veto": 0.0,
             # with link_rule "llr", nightly: one cow under two names (each camera's gallery naming her side) made
             # one when the evidence of all their tracks together reaches cow_merge_llr, cow_merge_margin ahead of
