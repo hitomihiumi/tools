@@ -538,6 +538,16 @@ pair's evidence instead (x 0.5, x 1): 58.0 / 58.6%, not kept. The barn sets 80.
 track (23 -> 16%) and more of a cow on both cameras on one track (59 -> 68%), but IDF1 a point lower and its
 neighbours anywhere from 52 to 59: it stays off.
 
+**Moving together as evidence: tried, not kept.** A cow's floor move between two labelled moments (10 / 20 s apart,
+she walked 80 cm or more) is off by 126-130 cm between two cameras (mean): the point's error changes as she walks
+(posture, the cows in front), so it does not cancel - by her move alone the partner nearest 32-38%, place and move
+together 67.3 -> 67.3% (10 s), 69.8 -> 70.3% (20 s). When she moves tells more (autocalib's correlation of the
+per-second speeds in her own box heights, the trial's tracks, the labels naming them): two cameras' tracks of one
+cow 0.40 (median), of two cows within 3 m 0.17; a veto under 0.1 would stop 41% of two cows as near as one cow's
+two points, and 16% of one cow's. In the linker (a join vetoed when both moved over the last 120 / 300 s at a
+correlation under 0 / 0.1 / 0.2, clock lags within 3 s) `trial --relink`: 59.9 -> 60.3-60.4% - noise; most pairs
+lie still. Not in the code.
+
 **One swap must not keep a cow apart for good (`link_strayed`, 10).** Two tracks of one camera that lived
 at the same time are never one cow - so when a camera's track of a joined cow swapped onto her neighbour and
 went on there, the cow's new track on that camera could never join her other camera's again: her old track
