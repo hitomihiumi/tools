@@ -171,6 +171,10 @@ DEFAULTS = {
             # centre at body_height_* for every box. The barn (relink 09 Nov): {hidden = ["centre", 90, 90],
             # cut_side = ["top", 80, 160], cut_bottom = ["top", 180, 180]}
             "link_points": {},
+            # link_group_veto > 0 (llr): a pair of tracks weighed with the other cameras of their two groups - the
+            # recent evidence between those tracks: under -link_group_veto the pair is not joined (a third camera saw
+            # the two cows apart). The barn (relink 09 Nov): 80
+            "link_group_veto": 0.0,
             # with link_rule "llr", nightly: one cow under two names (each camera's gallery naming her side) made
             # one when the evidence of all their tracks together reaches cow_merge_llr, cow_merge_margin ahead of
             # every rival (pipeline.merge_by_place, mct.cow_merges; 0: off)

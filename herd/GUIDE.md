@@ -522,6 +522,15 @@ the `link_points` above, 58.0%): the cow's height over 120 / 300 / 600 s 53.5 / 
 55.8%, both 51.2% - more of a cow on both cameras on one track (59 -> 63-65%), more neighbours joined. Not in the
 code; 55 / 90 stay.
 
+**A third camera that saw the two cows apart (`link_group_veto`, llr).** Pairs of cameras are joined one pair at a
+time; where four cameras see one floor (the barn's drinker), a's group and b's may already hold tracks of the other
+two cameras. `link_group_veto` sums the recent evidence (faded with `link_window_s`) between every two tracks of the
+two groups on two other cameras, the pair itself left out: under -`link_group_veto` the pair is not joined. Offline
+(labels as tracks, one second at a time) the third and fourth cameras as a check: partner nearest 78.0 -> 79.5%,
+where two neighbours are within 1.5x of each other 51.7 -> 55.9%. `trial --relink` (barn_rec.toml with the
+`link_points` above, 58.0%): veto 20 / 40 / 60: 56.4 / 59.2 / 59.5%, **80-240: 59.9%**; the same sum added to the
+pair's evidence instead (x 0.5, x 1): 58.0 / 58.6%, not kept. The barn sets 80.
+
 **One swap must not keep a cow apart for good (`link_strayed`, 10).** Two tracks of one camera that lived
 at the same time are never one cow - so when a camera's track of a joined cow swapped onto her neighbour and
 went on there, the cow's new track on that camera could never join her other camera's again: her old track

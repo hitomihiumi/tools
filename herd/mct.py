@@ -1064,6 +1064,9 @@ class TrackletLinker:
         # her floor point is taken from (proj_mat cameras; the others' mappers ignore them)
         self.link_points = {k: (str(v[0]), (float(v[1]), float(v[2])))
                             for k, v in (m.get("link_points") or {}).items() if v}
+        # link_group_veto (llr): a pair weighed with its groups' other cameras - their tracks' recent evidence with
+        # the other group: under -link_group_veto no join (a third camera saw the two cows apart)
+        self.group_veto = m.get("link_group_veto", 0.0)
         self.learn_spread = bool(m.get("link_learn_spread", False))
         self.spreads = collections.defaultdict(lambda: collections.deque(maxlen=400))   # (ca, cb, cell) -> [b - a]
         self.ev = collections.defaultdict(dict)                # track -> {other camera's track: summed log-likelihood}
@@ -1252,6 +1255,25 @@ class TrackletLinker:
                     else:
                         return None
         return out
+
+    def _cross(self, a, b, ts):
+        """The recent evidence (faded to ts) between a's group and b's beyond the pair itself: every two of their
+        tracks on two other cameras seen together lately - what the third and fourth cameras say of a = b."""
+        ra, rb = self.root(a), self.root(b)
+        if ra == rb:
+            return 0.0
+        ga = (self.members.get(ra) or {ra}) | {ra}
+        gb = (self.members.get(rb) or {rb}) | {rb}
+        s = 0.0
+        for m in ga:
+            cm = self.life.get(m, ("",))[0]
+            for n in gb:
+                if (m, n) == (a, b) or cm == self.life.get(n, ("",))[0]:
+                    continue
+                r = self.recent.get(self._key(m, n))
+                if r is not None:
+                    s += r[0] * np.exp(-(ts - r[1]) / self.window)
+        return s
 
     def _union(self, a, b, ts):
         ra, rb = self.root(a), self.root(b)
@@ -1640,6 +1662,13 @@ class TrackletLinker:
         if not cand:
             return
         W = np.array([[self.recent[self._key(a, b)][0] for b in gb] for a in ga])
+        if self.group_veto:
+            # the other cameras of the two groups: their tracks' recent evidence with the other group's - a third
+            # camera that saw a's cow and b's apart vetoes the pair
+            for x, y in cand:
+                if self._cross(ga[x], gb[y], ts) < -self.group_veto:
+                    W[x, y] = NEG
+                    self.stats["link_group_veto"] += 1
         W[W < self.llr_join] = NEG
         best = assign(W)
         total, chosen = sum(W[r, c] for r, c in best), set(best)

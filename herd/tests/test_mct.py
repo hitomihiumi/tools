@@ -2390,3 +2390,32 @@ def test_link_points_take_a_hidden_or_cut_cow_from_her_back():
                                                                       [0, 1, 0, 1000]]}])
     a, b = mct.TrackletLinker(fp), mct.TrackletLinker(dict(fp, mct=dict(fp["mct"], link_points={})))
     assert a._points("a", ds)[0][:2] == b._points("a", ds)[0][:2]
+
+
+def test_group_veto_a_third_camera_that_saw_the_two_cows_apart():
+    """link_group_veto: cam1's track is one cow with cam3's (joined); cam2's track lands on cam1's cow's place, but cam3
+    sees cam2's cow 5 m from its own all along - the third camera vetoes cam1 = cam2. Without it they are joined."""
+    import mct
+    pts = [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000], [0, 1, 0, 1000]]
+    here, there = [0.28, 0.45, 0.32, 0.50], [0.78, 0.45, 0.82, 0.50]     # 300 and 800 cm along x
+    joined = {}
+    for veto in (0.0, 30.0):
+        cfg = _cfg()
+        cfg["cameras"] = [{"id": c, "mask": [], "floor_points": pts} for c in ("cam1", "cam2", "cam3")]
+        cfg["mct"].update(link_rule="llr", link_dist=160.0, link_min_s=3, link_llr=20.0, link_group_veto=veto)
+        lk = mct.TrackletLinker(cfg)
+        # first cam1 and cam3 alone: the cow at `here` on both - joined
+        for k in range(30):
+            lk.update_all(float(k), {"cam1": [{"box": here, "track": "c1"}], "cam3": [{"box": here, "track": "c3"},
+                                                                                      {"box": there, "track": "c3b"}]})
+        assert lk.root("c1") == lk.root("c3")
+        # then cam2 comes in with a track whose cow is at `here` for cam1 - and cam3 says it is the cow `there`
+        lk.floor["cam2"] = lambda b, pl=0.5, **k: (300.0, 500.0)         # cam2 puts its cow next to cam1's
+        lk.recent[lk._key("c3", "c2")] = (-200.0, 30.0)                  # cam3 saw c2's cow far from its own
+        lk.life["c2"] = ("cam2", 30.0, 30.0)
+        for k in range(30, 70):
+            lk.update_all(float(k), {"cam1": [{"box": here, "track": "c1"}], "cam2": [{"box": here, "track": "c2"}]})
+        joined[veto] = lk.root("c1") == lk.root("c2")
+        if veto:
+            assert lk._cross("c1", "c2", 69.0) < -veto and lk.stats["link_group_veto"] > 0
+    assert joined == {0.0: True, 30.0: False}
