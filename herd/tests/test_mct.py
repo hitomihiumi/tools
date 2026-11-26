@@ -2290,3 +2290,103 @@ def test_store_keeps_burst_fingerprints():
         assert (cam, tr, ts, q) == ("cam1", "t1", 100.0, 0.7) and f.dtype == np.float32 and np.abs(f - v).max() < 1e-3
         (_, _, _, _, f, fr), = s.burst_fps(frames=True)
         assert fr.shape == (64,) and np.abs(fr - v[:64]).max() < 1e-3
+
+
+def _proj_cam(cid, C, look_deg, down_deg, f=1.1, ar=16 / 9):
+    """A pinhole camera at C (cm) looking along look_deg on the floor, down_deg below the horizon: its proj_mat."""
+    a, t = np.radians(look_deg), np.radians(down_deg)
+    fwd = np.array([np.cos(a) * np.cos(t), np.sin(a) * np.cos(t), -np.sin(t)])
+    right = np.array([np.sin(a), -np.cos(a), 0.0])
+    down = np.cross(fwd, right)
+    R = np.stack([right, down, fwd])
+    K = np.array([[f / ar, 0, 0.5], [0, f, 0.5], [0, 0, 1.0]])
+    return {"id": cid, "mask": [], "proj_mat": (K @ np.c_[R, -R @ np.asarray(C, float)]).tolist(),
+            "proj_size": [1.0, 1.0], "aspect": ar}
+
+
+def _box_of(cam, X, Y, z=72.0, half=(0.03, 0.05)):
+    P = np.asarray(cam["proj_mat"])
+    q = P @ [X, Y, z, 1.0]
+    u, v = q[0] / q[2], q[1] / q[2]
+    return [u - half[0], v - half[1], u + half[0], v + half[1]]
+
+
+def test_height_sigma_stretches_a_far_cows_point_along_the_cameras_view():
+    """link_height_sigma: a cow's box centre is put on the floor at an assumed height; seen from far and low, 10 cm of
+    height is ctg(angle) x 10 cm of floor along the camera's view (the barn's corner cameras: ~56 cm). So 2 m off
+    along that view far away is still one cow; 2 m off across it, or near the camera, is not."""
+    import mct
+    cam = _proj_cam("a", (0.0, 0.0, 400.0), 0.0, 20.0)              # looking along +X
+    cfg = _cfg()
+    cfg["cameras"] = [cam, _proj_cam("b", (2000.0, 0.0, 400.0), 180.0, 20.0)]
+    cfg["mct"].update(link_rule="llr", link_sigma=40.0, link_height_sigma=20.0)
+    lk = mct.TrackletLinker(cfg)
+    (far,), (near,) = lk._points("a", [{"box": _box_of(cam, 1800.0, 0.0)}]), lk._points("a", [{"box": _box_of(cam, 600.0, 0.0)}])
+    w, v = np.linalg.eigh(far[3])
+    assert abs(v[0, -1]) > 0.99                                     # the long axis along the view (X)
+    ctg = 1800.0 / (400.0 - 72.0)                                    # the ray's slope at the cow
+    assert 0.8 * 20 * ctg < np.sqrt(w[-1]) < 1.2 * np.hypot(20 * ctg, lk.sigma / np.sqrt(2))
+    assert np.sqrt(np.linalg.eigvalsh(near[3])[-1]) < 0.5 * np.sqrt(w[-1])
+    other = lambda p, dx, dy: ((p[0][0] + dx, p[0][1] + dy), (p[1][0] + dx, p[1][1] + dy), p[2],
+                               np.eye(2) * lk.sigma ** 2 / 2)
+    llr = lambda p, dx, dy: float(lk._llr_cov("a", "b", [p], [other(p, dx, dy)])[0, 0])
+    assert llr(far, 200.0, 0.0) > 0 > llr(far, 0.0, 200.0)          # along the view: one cow; across: not
+    assert llr(near, 200.0, 0.0) < 0                                 # near the camera: not either
+    flat = mct.TrackletLinker(dict(cfg, mct=dict(cfg["mct"], link_height_sigma=0.0)))
+    assert not flat.px and float(flat._llr(np.array([[200.0]]))[0, 0]) < 0
+    # floor_points put both heights on one point: no ellipse from the height
+    fp = dict(cfg, cameras=[{"id": "a", "mask": [], "floor_points": [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000],
+                                                                      [0, 1, 0, 1000]]}])
+    (p,) = mct.TrackletLinker(fp)._points("a", [{"box": [0.4, 0.4, 0.5, 0.5]}])
+    assert np.allclose(p[3], np.eye(2) * lk.sigma ** 2 / 2)
+
+
+def test_edge_weight_discounts_a_box_cut_by_the_frame():
+    """link_edge_weight: a box the frame's edge cuts has its centre off the cow's - its second's evidence counts
+    that much (0: nothing); a whole box's counts in full."""
+    import mct
+    pts = [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000], [0, 1, 0, 1000]]
+    ev = {}
+    for wgt in (1.0, 0.25, 0.0):
+        for name, bbox in (("whole", [0.90, 0.40, 0.98, 0.50]), ("cut", [0.92, 0.40, 1.0, 0.50])):
+            cfg = _cfg()
+            cfg["cameras"] = [{"id": c, "mask": [], "floor_points": pts} for c in ("a", "b")]
+            cfg["mct"].update(link_rule="llr", link_dist=160.0, link_edge_weight=wgt)
+            lk = mct.TrackletLinker(cfg)
+            lk.update_all(0.0, {"a": [{"box": [0.5, 0.4, 0.58, 0.5]}], "b": [{"box": bbox}]})
+            ev[(wgt, name)] = next(iter(lk.ev[next(iter(lk.ev))].values()))
+    assert ev[(1.0, "cut")] != 0 and np.isclose(ev[(1.0, "cut")], ev[(1.0, "whole")], rtol=1e-3)
+    assert np.isclose(ev[(0.25, "cut")], 0.25 * ev[(1.0, "cut")]) and ev[(0.0, "cut")] == 0
+    assert ev[(0.25, "whole")] == ev[(1.0, "whole")]
+
+
+def test_link_points_take_a_hidden_or_cut_cow_from_her_back():
+    """link_points: a cow whose lower part a nearer cow's box covers, or the frame's edge cuts, has her box centre
+    off hers - so far along the camera's view her centre ray misses her by metres; the box's top edge (her back)
+    taken to the back's height still finds her. A whole box keeps its centre."""
+    import mct
+    cam = _proj_cam("a", (0.0, 0.0, 400.0), 0.0, 20.0)
+    P = np.asarray(cam["proj_mat"])
+    pix = lambda X, Y, z: (lambda q: (q[0] / q[2], q[1] / q[2]))(P @ [X, Y, z, 1.0])
+    X, Y = 1500.0, 0.0
+    top, mid = pix(X - 60, Y, 150.0), pix(X, Y, 90.0)          # her back's far line, her centre
+    hidden = [mid[0] - 0.03, top[1], mid[0] + 0.03, mid[1] + 0.004]   # her lower part not in the box
+    whole = [mid[0] - 0.03, top[1], mid[0] + 0.03, 2 * mid[1] - top[1]]
+    nearer = [mid[0] - 0.05, mid[1] - 0.01, mid[0] + 0.05, mid[1] + 0.12]
+    cfg = _cfg()
+    cfg["cameras"] = [cam]
+    cfg["mct"].update(link_rule="llr", link_points={"hidden": ["top", 140, 150], "cut_side": ["top", 140, 150]})
+    lk = mct.TrackletLinker(cfg)
+    plain = mct.TrackletLinker(dict(cfg, mct=dict(cfg["mct"], link_points={})))
+    ds = [{"box": hidden, "p_lying": 0.0}, {"box": nearer, "p_lying": 0.0}]
+    assert lk._kind(hidden, ds) == "hidden" and lk._kind(nearer, ds) == "clean"
+    off = lambda p: float(np.hypot(p[1][0] - X, p[1][1] - Y))       # the standing point
+    assert off(lk._points("a", ds)[0]) < 80 < off(plain._points("a", ds)[0])
+    assert lk._points("a", [{"box": whole}])[0][:2] == plain._points("a", [{"box": whole}])[0][:2]
+    cut = [0.0, 0.40, 0.06, 0.55]
+    assert lk._kind(cut, [{"box": cut}]) == "cut_side" and lk._kind([0.4, 0.5, 0.5, 1.0], []) == "cut_bottom"
+    # a camera calibrated by floor_points only has one plane: the edges change nothing there
+    fp = dict(cfg, cameras=[{"id": "a", "mask": [], "floor_points": [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000],
+                                                                      [0, 1, 0, 1000]]}])
+    a, b = mct.TrackletLinker(fp), mct.TrackletLinker(dict(fp, mct=dict(fp["mct"], link_points={})))
+    assert a._points("a", ds)[0][:2] == b._points("a", ds)[0][:2]

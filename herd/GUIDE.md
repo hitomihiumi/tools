@@ -485,6 +485,35 @@ per-point spread changes little. On the barn's trial (cam1-cam2 replayed, `link_
 `link_px = 8`): 6 of the 23 labelled cows seen by both under one name, against 4 with `llr` alone -
 too few to tell. It stays off; a better calibration of cam1-cam2 is worth more.
 
+**Where the metre between one cow's two points comes from (`link_edge_weight`, `link_height_sigma`).** The
+barn's corner cameras (`proj_mat`, 09 Nov, the 11 723 pairs of one labelled cow on two cameras at one moment):
+the two cameras' rays through her box centres pass within 15 cm of each other (median, 90th percentile 45 cm) -
+the calibration holds - yet her two floor points lie 70 cm apart (90th: 251), 55 cm along the farther camera's
+view against 27 across it. Each point is the ray met at an assumed height (55 / 90 cm), and a camera 4 m up seeing
+a cow 16 m away sees her ~10 degrees below its horizon: 10 cm of height is ~56 cm of floor along its view. The long
+tail is the boxes: cut by the frame's edge (23% of the pairs) median 101 cm, 90th 369; partly behind a nearer cow
+72 / 248; whole and clear 60 / 114 - 82% of the pairs over a metre have a cut or hidden box.
+`link_edge_weight` (llr; 1 = off) gives a second's evidence of a box within `edge_margin` of the frame's edge that
+weight. `link_height_sigma` (cm, llr, a `proj_mat` camera; 0 = off) gives each point an ellipse along its camera's
+view, that much height through the floor's rate per cm of height (the point at both heights), as `link_px` does
+for pixels. `trial --relink` on the 09 Nov barn (barn_rec.toml, labels_09_11_fixed): IDF1 50.3% as it was;
+`link_edge_weight` 0 / 0.1 / 0.2: 54.3 / **55.8** / 53.3% (`edge_margin` 0.02: 52.1); `link_height_sigma` 20: 48.7%
+(a cow on both cameras at once on one track 60 -> 67%, but neighbours joined), with `link_sigma = 30` 50.9%, with
+`link_edge_weight = 0` 53.4-54.3%. The height's ellipse stays off.
+
+**A hidden or cut cow's point from what of her box is hers (`link_points`, proj_mat cameras).** A box whose lower
+part is a nearer cow's (another box lower in the picture over it, across 30% of its width) or that the frame's
+edge cuts has its centre off the cow's; its top edge is still her back. `link_points` names, per kind of box
+(`hidden`, `cut_side`, `cut_bottom`), the edge (`centre` / `top`) and the heights (lying, standing) her point is
+taken from; a whole box keeps its centre at `body_height_*`. Fitted on half the 09 Nov moments and checked on the
+other half, then both cameras by the same rule: a labelled cow's partner the other camera's nearest 71.4% ->
+78.0% (cut at the side 50.5 -> 71.8%, hidden 63.0 -> 69.4%), her two points 70 / 251 -> 65 / 188 cm (median /
+90th); the top edge for the hidden too: 76.3%, 63 / 156 cm. `trial --relink` (barn_rec.toml, labels_09_11_fixed):
+IDF1 50.3% as it was, `link_edge_weight = 0.1` alone 55.8%, `link_points = {hidden = ["centre", 90, 90],
+cut_side = ["top", 80, 160], cut_bottom = ["top", 180, 180]}` **58.0%** (with `link_edge_weight` 0.1 / 0.5:
+56.6 / 55.1%; the hidden by their top: 53.0-53.5%). The barn sets that `link_points`, its cut boxes weighed in
+full. One recording of 30 min, the heights fitted on it: check on another (`trial --relink`).
+
 **One swap must not keep a cow apart for good (`link_strayed`, 10).** Two tracks of one camera that lived
 at the same time are never one cow - so when a camera's track of a joined cow swapped onto her neighbour and
 went on there, the cow's new track on that camera could never join her other camera's again: her old track

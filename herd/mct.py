@@ -1051,7 +1051,19 @@ class TrackletLinker:
         # own spread (and median shift) once there are link_offset_min of them
         self.px_rel = m.get("link_px_sigma", 0.0)             # of the box's own size
         self.px_abs = m.get("link_px", 0.0)                   # px of a 1920 x 1080 frame, whatever the box
-        self.px = self.px_rel > 0 or self.px_abs > 0          # each point its own covariance
+        # link_height_sigma: the cow's true height off the assumed one by this much (cm) - along the camera's view
+        # that is ctg(angle) times as much floor (the floor point at both heights gives the direction and the rate)
+        self.height_sigma = m.get("link_height_sigma", 0.0)
+        self.height_span = max(m.get("body_height_standing", 90.0) - m.get("body_height_lying", 55.0), 1e-6)
+        self.px = self.px_rel > 0 or self.px_abs > 0 or self.height_sigma > 0   # each point its own covariance
+        # link_edge_weight: a box cut by the frame's edge (edge_margin) - its centre is not the cow's - gives its
+        # second's evidence this weight
+        self.edge_margin = m.get("edge_margin", 0.01)
+        self.edge_weight = m.get("link_edge_weight", 1.0)
+        # link_points: by kind of box (hidden by a nearer cow, cut at the side or the bottom) the edge and heights
+        # her floor point is taken from (proj_mat cameras; the others' mappers ignore them)
+        self.link_points = {k: (str(v[0]), (float(v[1]), float(v[2])))
+                            for k, v in (m.get("link_points") or {}).items() if v}
         self.learn_spread = bool(m.get("link_learn_spread", False))
         self.spreads = collections.defaultdict(lambda: collections.deque(maxlen=400))   # (ca, cb, cell) -> [b - a]
         self.ev = collections.defaultdict(dict)                # track -> {other camera's track: summed log-likelihood}
@@ -1424,11 +1436,49 @@ class TrackletLinker:
         f = self.floor.get(cam)
         if f is None:
             return None
-        out = [(f(d["box"], 1.0), f(d["box"], 0.0), d.get("p_lying", 0.5)) for d in ds]
+        if self.link_points:
+            how = [self.link_points.get(self._kind(d["box"], ds)) for d in ds]
+            out = [(f(d["box"], 1.0), f(d["box"], 0.0), d.get("p_lying", 0.5)) if h is None else
+                   (f(d["box"], 1.0, edge=h[0], heights=h[1]), f(d["box"], 0.0, edge=h[0], heights=h[1]),
+                    d.get("p_lying", 0.5)) for d, h in zip(ds, how)]
+        else:
+            out = [(f(d["box"], 1.0), f(d["box"], 0.0), d.get("p_lying", 0.5)) for d in ds]
         if self.px:
             fm = self.floor_model.get(cam) or f
-            out = [p + (self._cov(fm, d["box"], p[2]),) for p, d in zip(out, ds)]
+            out = [p + (self._cov(fm, d["box"], p[2]) + self._height_cov(p),) for p, d in zip(out, ds)]
         return out
+
+    def _height_cov(self, p):
+        """link_height_sigma's ellipse of a point (lying, standing, ...): the floor moves by (lying - standing) over the
+        heights' span, link_height_sigma cm of height that much along the camera's view (none without a proj_mat:
+        floor_points put both heights on one point)."""
+        if not self.height_sigma:
+            return np.zeros((2, 2))
+        g = (np.asarray(p[0], float) - np.asarray(p[1], float)) / self.height_span
+        return self.height_sigma ** 2 * np.outer(g, g)
+
+    def _kind(self, b, ds):
+        """A box among its camera's boxes of this second: "cut_bottom" / "cut_side" (the frame's edge within
+        edge_margin), "hidden" (a nearer cow's box - lower in the picture - over her lower part, across at least
+        30% of her width), else "clean"."""
+        e = self.edge_margin
+        if b[3] > 1 - e:
+            return "cut_bottom"
+        if b[0] < e or b[2] > 1 - e:
+            return "cut_side"
+        for d in ds:
+            o = d["box"]
+            if o is b:
+                continue
+            if min(b[2], o[2]) - max(b[0], o[0]) > 0.3 * (b[2] - b[0]) and o[1] < b[3] < o[3]:
+                return "hidden"
+        return "clean"
+
+    def _cut(self, ds):
+        """Each box's weight in a second's evidence: link_edge_weight when the frame's edge cuts it, else 1."""
+        e = self.edge_margin
+        return np.array([self.edge_weight if min(d["box"][0], d["box"][1], 1 - d["box"][2], 1 - d["box"][3]) < e
+                         else 1.0 for d in ds])
 
     def _cov(self, f, box, p_lying, eps=1e-3):
         """The floor covariance of a box's point: its pixel spread - link_px pixels of a 1920 x 1080 frame (as in the
@@ -1557,6 +1607,8 @@ class TrackletLinker:
         if look is not None:
             D = D + self.look_cm * look
         L = self._llr_cov(ca, cb, A, B, look) if self.px else self._llr(D)
+        if self.edge_weight != 1.0:
+            L = L * self._cut(per_cam[ca])[:, None] * self._cut(per_cam[cb])[None, :]
         ga, gb = ids[ca], ids[cb]
         bx, by = D.argmin(1), D.argmin(0)
         for x, y in enumerate(bx):
