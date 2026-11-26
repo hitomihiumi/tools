@@ -548,6 +548,16 @@ two points, and 16% of one cow's. In the linker (a join vetoed when both moved o
 correlation under 0 / 0.1 / 0.2, clock lags within 3 s) `trial --relink`: 59.9 -> 60.3-60.4% - noise; most pairs
 lie still. Not in the code.
 
+**A cow's points from an animal pose model, untrained on cows: tried, not kept.** ViTPose++ base
+(`usyd-community/vitpose-plus-base`, its AP-10K expert: eyes, nose, neck, tail's root, shoulders, elbows, knees, hips,
+four paws) on every labelled box of the 09 Nov frames (8 329 boxes, 140 s on a laptop RTX A3000): the floor point
+from the paws at the floor, the neck and tail's root at the back's height, or the shoulders and hips, else the box's
+(`link_points`). A labelled cow's partner the other camera's nearest: 78.0% by the box's edges; paws (score 0.3 /
+0.5 / 0.7) 54.9 / 60.4 / 69.2%, neck and tail 76.5%, shoulders and hips 70.3%. Where both cameras found her paws
+sure (639 pairs) her two points 66 cm apart by the box, 137 by the paws at the floor, 81 at best taken at 40 cm: the
+paws land on legs and knees, near and far ones mixed. Points of the body would need a pose model taught on these
+cameras' cows (labelled keypoints); the box's edges stay.
+
 **One swap must not keep a cow apart for good (`link_strayed`, 10).** Two tracks of one camera that lived
 at the same time are never one cow - so when a camera's track of a joined cow swapped onto her neighbour and
 went on there, the cow's new track on that camera could never join her other camera's again: her old track
