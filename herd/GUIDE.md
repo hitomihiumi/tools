@@ -514,7 +514,12 @@ cut_side = ["top", 80, 160], cut_bottom = ["top", 180, 180]}` **58.0%** (with `l
 56.6 / 55.1%; the hidden by their top: 53.0-53.5%). The barn sets that `link_points`, its cut boxes weighed in
 full. Checked on the config the barn's trials play (barn_rec_plan.toml, its own calibration and clocks, `trial
 --relink --overlap`) and on a second trial of the same recording (its tracks a little other): IDF1 53.1 -> 56.2% and
-54.3 -> 59.5%. One recording of 30 min, the heights fitted on it: check on another.
+54.3 -> 59.5%; a third trial played with it live (the image rebuilt): 51.3 -> 51.0%. The three trials' own tracks
+moved IDF1 by 3-8 points, more than most settings: the first two (the image of 23 Nov) had the same boxes and the same
+first pass, and parted at 670-840 s of the second; the third (the image rebuilt 26 Nov) has other boxes from its first
+second (the 4th decimal: the libraries). On the rebuilt image the second pass played three times (two with the
+tracker's every input logged, one live with its own gallery) is the same to the last box over all 1776 s: a trial
+there is one sample of its config, and a relink of it says what a setting does. One recording of 30 min, the heights fitted on it: check on another.
 
 A relink reproduces its trial only with the trial's own config and flags: `--relink --overlap --config` the one the
 trial played (the barn's: barn_rec_plan.toml), then its evidence is the live one's to the last digit and IDF1 within
@@ -539,6 +544,18 @@ where two neighbours are within 1.5x of each other 51.7 -> 55.9%. `trial --relin
 pair's evidence instead (x 0.5, x 1): 58.0 / 58.6%, not kept. That gain did not hold: on the trials' own config
 (barn_rec_plan.toml with `link_points`, `--overlap`) veto 80 gave nothing on either of two trials (56.2 / 59.5% with
 and without), nor on barn_rec.toml's on the second trial (55.0% both). It stays in the code, off (0).
+
+**A camera's track cut where it went over to another cow: tried, not kept.** A track holding two cows (cam2, cam4:
+15-18% of the labelled boxes on another cow's track) shows it on the other cameras: its partner there (the other
+camera's track her mutual nearest on the floor, within 110 cm, the next one 30 cm further) is one track for half a
+minute, another the next, and no third camera's partner stays the same across. Cut there (offline, 09 Nov,
+barn_rec_plan.toml with `link_points`): 131 cuts, a third where the labels change cow; the tracks named by their
+majority 77.2 -> 85.2% IDF1 at best, the joined groups 67.6 -> 80.0% - but the names come from the gallery, which
+made each cow of the first pass's uncut tracks, and a piece of 1-3 minutes has 1-3 bursts. `trial --relink` of the
+cut stores: 56.2 -> 47.7-52.6% and 59.5 -> 49.4-56.6% (the cuts on two cameras at once only: the least lost);
+with `--collect` 54.7 -> 49.4 / 54.5%, 54.8 -> 53.9 / 54.8%; the gallery made again of the cut first pass (offline
+from burst_fp, the second pass's bursts named again: 41.1 -> 40.5-44.4%, the same made uncut 12 points under its
+trial) no surer. Not in the code: the cows' look, not where the tracks break, names them.
 
 **Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
 `trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
