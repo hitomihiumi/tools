@@ -68,15 +68,16 @@ def track_map(store, min_share=2 / 3, joins=True):
     the group's bursts together. When two cameras' majorities name her differently (the same cow under each
     camera's name for her side: the join is the evidence), the group takes the name with more bursts - the night
     makes the two names one (pipeline.merge_by_place). joins=False: each track by its own
-    bursts alone (what the night compares)."""
+    bursts alone (what the night compares). A burst counts its zone_w ([[priority_zones]]: a camera "low" where the
+    cow stood less, "high" more; none 1)."""
     aliases = store.aliases() if hasattr(store, "aliases") else {}   # a merged profile counts as its cow
     named = store.track_names() if joins and hasattr(store, "track_names") else {}
     if named:                                    # collect.py named every group of the stretch at once: its names
         return {t: aliases.get(c, c) for t, c in named.items()}
     roots = (store.track_roots() if hasattr(store, "track_roots") else {}) if joins else {}
     votes = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # group -> cam -> cow
-    for track, cam, cow, n in store.query("SELECT track, cam, cow, COUNT(*) FROM bursts WHERE state='confirmed' "
-                                          "GROUP BY track, cam, cow"):
+    for track, cam, cow, n in store.query("SELECT track, cam, cow, SUM(COALESCE(zone_w, 1.0)) FROM bursts "
+                                          "WHERE state='confirmed' GROUP BY track, cam, cow"):
         votes[roots.get(track, track)][cam][aliases.get(cow, cow)] += n
     out, options = {}, {}
     for group, per_cam in votes.items():

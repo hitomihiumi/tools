@@ -282,3 +282,32 @@ def test_a_camera_that_sees_two_corners_and_the_edges_and_one_that_sees_none():
         # the edges kept through a save
         st.save({"cams": {}, "floor": {}, "spots": corners + strip, "edges": edges})
         assert len(st.state()["edges"]) == 4 and st.state()["spots"][0]["floor"] == 1
+
+
+def test_priority_zones_saved_replaced_and_read_back():
+    """The page's priority zones -> [[priority_zones]] blocks at the end of barn.toml, those there before replaced
+    (never two copies); a zone with no camera set or under 3 corners is left out; pzones None keeps them."""
+    import studio
+    from common import PriorityZones, load_config
+    z1 = {"name": "feed rail", "floor": [[0, 0], [800, 0], [800, 150], [0, 150]], "cameras": {"cam1": "low", "cam2": "high"}}
+    z2 = {"name": "drinker", "floor": [[0, 300], [100, 300], [100, 400]], "cameras": {"cam2": "low", "cam1": ""}}
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "barn.toml")
+        open(path, "w").write(CFG)
+        studio.save_config(path, {}, {}, pzones=[z1, {"name": "none set", "floor": z1["floor"], "cameras": {}},
+                                                {"name": "two corners", "floor": [[0, 0], [1, 1]], "cameras": {"cam1": "low"}}])
+        cfg = load_config(path)
+        assert [z["name"] for z in cfg["priority_zones"]] == ["feed rail"]
+        assert cfg["priority_zones"][0]["cameras"] == {"cam1": "low", "cam2": "high"} and len(cfg["cameras"]) == 2
+        studio.save_config(path, {"cam2": {"mask": [[[0, 0], [1, 0], [1, 1]]]}}, {}, pzones=[z1, z2])
+        studio.save_config(path, {}, {}, pzones=None)                  # zones not edited: kept as they are
+        text = open(path).read()
+        assert text.count("[[priority_zones]]") == 2
+        cfg = load_config(path)
+        assert [z["name"] for z in cfg["priority_zones"]] == ["feed rail", "drinker"]
+        assert cfg["priority_zones"][1]["cameras"] == {"cam2": "low"} and cfg["cameras"][1]["mask"] == [[0, 0], [1, 0], [1, 1]]
+        pz = PriorityZones(cfg)
+        assert pz.level("cam1", (400, 50)) == "low" and pz.level("cam2", (400, 50)) == "high"
+        assert pz.level("cam2", (60, 320)) == "low" and pz.level("cam1", (60, 320)) is None and pz.level("cam1", (400, 900)) is None
+        studio.save_config(path, {}, {}, pzones=[])
+        assert "priority_zones" not in open(path).read() and load_config(path)["priority_zones"] == []

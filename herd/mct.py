@@ -40,7 +40,7 @@ import time
 
 import numpy as np
 
-from common import BoxKalman, floor_mapper, in_mask, in_polygon, iou, same_place
+from common import BoxKalman, PriorityZones, floor_mapper, in_mask, in_polygon, iou, same_place
 
 NEG = -1e9
 
@@ -1067,6 +1067,9 @@ class TrackletLinker:
         # link_group_veto (llr): a pair weighed with its groups' other cameras - their tracks' recent evidence with
         # the other group: under -link_group_veto no join (a third camera saw the two cows apart)
         self.group_veto = m.get("link_group_veto", 0.0)
+        # [[priority_zones]]: a camera "low" where the cow stands - its boxes' evidence counts link_zone_low
+        self.pzones = PriorityZones(cfg)
+        self.zone_low = m.get("link_zone_low", 0.25)
         self.learn_spread = bool(m.get("link_learn_spread", False))
         self.spreads = collections.defaultdict(lambda: collections.deque(maxlen=400))   # (ca, cb, cell) -> [b - a]
         self.ev = collections.defaultdict(dict)                # track -> {other camera's track: summed log-likelihood}
@@ -1496,6 +1499,15 @@ class TrackletLinker:
                 return "hidden"
         return "clean"
 
+    def _zone_w(self, cam, pts):
+        """Each point's weight in a second's evidence: link_zone_low where a priority zone puts its camera "low"."""
+        w = np.ones(len(pts))
+        for k, p in enumerate(pts):
+            if self.pzones.level(cam, self._at(p)) == "low":
+                w[k] = self.zone_low
+                self.stats["link_zone_low"] += 1
+        return w
+
     def _cut(self, ds):
         """Each box's weight in a second's evidence: link_edge_weight when the frame's edge cuts it, else 1."""
         e = self.edge_margin
@@ -1631,6 +1643,8 @@ class TrackletLinker:
         L = self._llr_cov(ca, cb, A, B, look) if self.px else self._llr(D)
         if self.edge_weight != 1.0:
             L = L * self._cut(per_cam[ca])[:, None] * self._cut(per_cam[cb])[None, :]
+        if self.pzones:
+            L = L * self._zone_w(ca, A)[:, None] * self._zone_w(cb, B)[None, :]
         ga, gb = ids[ca], ids[cb]
         bx, by = D.argmin(1), D.argmin(0)
         for x, y in enumerate(bx):

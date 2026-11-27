@@ -24,6 +24,10 @@ A small web server (in Docker: docker compose run --rm -p 8765:8765 herd studio 
   check   any camera with another one's picture carried over the floor onto it, half-transparent (as
           autocalib --overlay), the other's mask / tracking_mask drawn where they fall on this one
   plan    the floor from above: the cameras' pictures carried onto it, their zones and the spots
+  priority zones of the floor (the feed rail, the drinker) drawn on any calibrated camera or the plan, one for all
+          cameras; on each camera "high", "low" or neither: where a camera is low its boxes count less in joining
+          cows across cameras ([mct] link_zone_low) and its bursts less in naming them, a high one's more
+          ([identity] name_zone_low / _high) - [[priority_zones]] in the config
 
 Nothing is written until "Save": the changed zones, the cameras' planes (floor_points / distortion /
 aspect, or removed) and, after a fit, [mct] (link on, link_dist, the fitted pairs out of disjoint) into
@@ -104,12 +108,38 @@ def _zone_value(polys):
     return polys[0] if len(polys) == 1 else polys
 
 
-def save_config(path, cams, floor, link_dist=None, shared=()):
+PZONE_BLOCK = re.compile(r"(?ms)^\[\[priority_zones\]\][^\n]*\n.*?(?=^\[|\Z)")
+
+
+def _toml_key(k):
+    return k if re.fullmatch(r"[A-Za-z0-9_-]+", k) else json.dumps(k)
+
+
+def pzone_blocks(pzones):
+    """The page's priority zones [{name, floor: [[x, y], ...], cameras: {cam: "low" | "high"}}] -> [[priority_zones]]
+    blocks (a zone without 3 corners, or with no camera set, left out)."""
+    out = []
+    for z in pzones or []:
+        floor = [[round(float(x), 1), round(float(y), 1)] for x, y in z.get("floor") or []]
+        cams = {str(c): v for c, v in (z.get("cameras") or {}).items() if v in ("low", "high")}
+        if len(floor) < 3 or not cams:
+            continue
+        out.append("[[priority_zones]]\n"
+                   f"name = {json.dumps(str(z.get('name') or ''))}\n"
+                   f"floor = {json.dumps(floor)}\n"
+                   "cameras = {" + ", ".join(f"{_toml_key(c)} = {json.dumps(v)}" for c, v in sorted(cams.items())) + "}\n")
+    return out
+
+
+def save_config(path, cams, floor, link_dist=None, shared=(), pzones=None):
     """barn.toml with the cameras' zones (cams: {id: {mask, exclude, tracking_mask, min_box_pct}}) and floors
     (floor: {id: {floor_points, distortion, aspect}, or None to forget it}); with link_dist, [mct] link on and
-    the `shared` pairs out of disjoint. The old file -> barn.toml.bak."""
+    the `shared` pairs out of disjoint; pzones (a list: the priority zones, all of them) -> its [[priority_zones]]
+    blocks at the end, those there before taken out. The old file -> barn.toml.bak."""
     text = open(path, encoding="utf-8").read()
     shutil.copy(path, path + ".bak")
+    if pzones is not None:
+        text = PZONE_BLOCK.sub("", text)
     blocks = re.split(r"(?m)^(?=\[\[cameras\]\])", text)
     out = [blocks[0]]
     for b in blocks[1:]:
@@ -128,8 +158,13 @@ def save_config(path, cams, floor, link_dist=None, shared=()):
             f = floor[cam]
             vals.update({k: (f[k] if f else None) for k in FLOOR})
         out.append(set_keys(b, vals) if vals else b)
+    text = "".join(out)
+    if pzones is not None:
+        blocks = pzone_blocks(pzones)
+        if blocks:
+            text = text.rstrip("\n") + "\n\n" + "\n".join(blocks)
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write("".join(out))
+        fh.write(text)
     if link_dist is not None:
         autocalib.apply_config(path, {}, link_dist, shared, backup=False)
     load_config(path)                                         # still a config
@@ -323,7 +358,10 @@ class Studio:
                          **{k: polys(c.get(k)) for k in ZONES},
                          "calib": {k: c.get(k) for k in FLOOR} if c.get("floor_points") else None})
         m = self.cfg["mct"]
-        return {"cams": cams, "spots": spots, "edges": edges, "at": self.at, "videos": bool(self.videos),
+        pzones = [{"name": str(z.get("name") or ""), "floor": [[float(x), float(y)] for x, y in z.get("floor") or []],
+                   "cameras": {str(c): v for c, v in (z.get("cameras") or {}).items()}}
+                  for z in self.cfg.get("priority_zones") or []]
+        return {"cams": cams, "spots": spots, "edges": edges, "at": self.at, "videos": bool(self.videos), "pzones": pzones,
                 "boxes_cached": sorted(self.T), "link_dist": m.get("link_dist"),
                 "neighbours": m.get("neighbours", []), "disjoint": m.get("disjoint", []),
                 "config": os.path.abspath(self.args.config), "calib_dir": os.path.abspath(self.calib)}
@@ -772,7 +810,7 @@ class Studio:
         floor = dict(req.get("floor") or {})
         link = req.get("link_dist")
         shared = [tuple(k.split(":")) for k in req.get("calibrated_pairs") or []]
-        save_config(self.args.config, req.get("cams") or {}, floor, link, shared)
+        save_config(self.args.config, req.get("cams") or {}, floor, link, shared, req.get("pzones"))
         spots = [s for s in (req.get("spots") or []) if s.get("at") or s.get("corner") is not None]
         pairs = {k: rows for k, (rows, _) in pairs_from_spots(spots, self.ids).items()}
         with open(os.path.join(self.calib, "points.json"), "w", encoding="utf-8") as fh:
@@ -782,6 +820,8 @@ class Studio:
             said.append("plane " + ", ".join(f"{c} {'set' if v else 'removed'}" for c, v in floor.items()))
         if link is not None:
             said.append(f"[mct] link on, link_dist {link}")
+        if req.get("pzones") is not None:
+            said.append(f"{len(pzone_blocks(req['pzones']))} priority zones")
         said.append(f"the old file: {self.args.config}.bak; {len(spots)} spots: "
                     f"{os.path.join(self.calib, 'points.json')}")
         print("[studio] saved - " + "; ".join(said), flush=True)

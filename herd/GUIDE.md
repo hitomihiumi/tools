@@ -557,6 +557,20 @@ with `--collect` 54.7 -> 49.4 / 54.5%, 54.8 -> 53.9 / 54.8%; the gallery made ag
 from burst_fp, the second pass's bursts named again: 41.1 -> 40.5-44.4%, the same made uncut 12 points under its
 trial) no surer. Not in the code: the cows' look, not where the tracks break, names them.
 
+**Priority zones of the floor (`[[priority_zones]]`, herd.py studio: tool Priority).** A place where some cameras see
+the cows badly (the feed rail from behind the heads, half hidden) and others well: a polygon of the floor (the plan's
+cm), drawn once - on any calibrated camera or on the plan - and shown on every camera, each camera set "high", "low"
+or not set on it. Where a camera is low, its boxes' evidence with the other cameras counts `[mct] link_zone_low`
+(0.25) and its confirmed bursts count `[identity] name_zone_low` (0.25) when a joined group is named
+(report.track_map, collect.py); a high camera's bursts count `name_zone_high` (2). A burst's weight is kept with it
+(bursts.zone_w: the zone where its cow stood, from its middle box); `trial --relink` weighs an older trial's bursts
+by the config's zones. No zones: nothing changes. Tried on 09 Nov with a zone guessed from where cam1 sees cows
+feeding (x 300-1500, y -100-200 cm; cam1, cam3 low, cam2, cam4 high), three trials' relinks: 59.5 / 56.2 / 50.4% as
+they were; cam1, cam3 low in joining only 54.8 / 54.4 / 53.0, in naming only 59.5 / 56.2 / 51.0, both 54.8 / 54.4 /
+51.6; with cam2, cam4 high too 51.1 / 53.8 / 52.2 - there cam1 and cam3 join cows well (cam1 sees most of the
+feeding). The zone wants the barn's own eyes: draw it where those cameras really fail, then check with `trial
+--relink`.
+
 **Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
 `trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
 50.5% (0.1 with `link_sigma = 20`: 57.3%); `link_px` 4 / 8 / 12 with `link_sigma = 30`: 52.3 / 58.7 / 58.6%, 8 with

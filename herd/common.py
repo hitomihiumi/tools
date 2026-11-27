@@ -74,6 +74,10 @@ DEFAULTS = {
                  # the 09 Nov barn (4 corner cameras, place joins ~half of them two neighbours) it mixed cows
                  # (second half IDF1 60 -> 51)
                  "enroll_joined": False,
+                 # [[priority_zones]]: a confirmed burst of a camera "low" in the zone where the cow stood counts this
+                 # much in naming her joined group (report.track_map), "high" this much, no zone 1 - the cameras that
+                 # see the cows there well name them
+                 "name_zone_low": 0.25, "name_zone_high": 2.0,
                  # a confirmed burst's crop kept as the cow's face per camera, one each face_every_s, the last
                  # face_keep (gallery/faces/): what a person compares in herd.py merges page
                  "face_every_s": 600.0, "face_keep": 6},
@@ -175,6 +179,10 @@ DEFAULTS = {
             # recent evidence between those tracks: under -link_group_veto the pair is not joined (a third camera saw
             # the two cows apart). Off: +1.9 IDF1 on one relink, nothing on two others (GUIDE)
             "link_group_veto": 0.0,
+            # [[priority_zones]] (herd.py studio, tool Priority): in a zone where a camera is "low", its boxes' evidence
+            # with the other cameras' counts this much (a camera that sees the cows there badly - the feed rail from
+            # behind the heads); "high" and no zone count in full
+            "link_zone_low": 0.25,
             # with link_rule "llr", nightly: one cow under two names (each camera's gallery naming her side) made
             # one when the evidence of all their tracks together reaches cow_merge_llr, cow_merge_margin ahead of
             # every rival (pipeline.merge_by_place, mct.cow_merges; 0: off)
@@ -248,6 +256,10 @@ DEFAULTS = {
             # A camera's own [[cameras]] time_offset_s (s, default 0) moves its frames by it
             "lag_window_s": 20.0, "lag_max_s": 3.0},
     "cameras": [],
+    # zones of the floor (the plan's units, cm) where some cameras are trusted more ("high") or less ("low") than
+    # elsewhere: [[priority_zones]] name = "feed rail", floor = [[x, y], ...], cameras = {cam1 = "low", cam2 = "high"}
+    # (herd.py studio draws them); a camera not named is as anywhere else. PriorityZones reads them
+    "priority_zones": [],
 }
 
 
@@ -465,6 +477,56 @@ def floor_mapper(cam, mct):
             return (float(q[0] / q[2]), float(q[1] / q[2]))
         return g
     return None
+
+
+LEVELS = ("low", "high")
+
+
+class PriorityZones:
+    """[[priority_zones]]: polygons of the floor (the plan's units) with a level per camera, "low" or "high" (a camera
+    not named: none). level(cam, xy) -> "low" / "high" / None where a cow stands at xy - "low" when any zone there
+    puts the camera low, else "high" when any puts it high. box_level(cam, box, p_lying) takes the box to the floor
+    with the camera's floor_mapper (None for a camera without one, or off every zone)."""
+
+    def __init__(self, cfg):
+        self.zones = []
+        for z in cfg.get("priority_zones") or []:
+            poly = [(float(p[0]), float(p[1])) for p in z.get("floor") or []]
+            cams = {str(c): str(v) for c, v in (z.get("cameras") or {}).items() if v in LEVELS}
+            if len(poly) >= 3 and cams:
+                self.zones.append((str(z.get("name") or ""), poly, cams))
+        self.mappers = {}
+        if self.zones:
+            self.mappers = {c["id"]: floor_mapper(c, cfg["mct"]) for c in cfg.get("cameras", [])}
+
+    def __bool__(self):
+        return bool(self.zones)
+
+    def level(self, cam, xy):
+        if xy is None:
+            return None
+        got = {cams[cam] for _, poly, cams in self.zones if cam in cams and _inside(xy[0], xy[1], poly)}
+        return "low" if "low" in got else "high" if "high" in got else None
+
+    def box_level(self, cam, box, p_lying=0.5):
+        f = self.mappers.get(cam)
+        if f is None:
+            return None
+        try:
+            return self.level(cam, f(box, 0.5 if p_lying is None else p_lying))
+        except (ValueError, ZeroDivisionError, ArithmeticError):     # a box the plane cannot take to the floor
+            return None
+
+
+def _inside(x, y, poly):
+    """(x, y) inside the polygon [(x, y), ...] (even-odd)."""
+    ins, j = False, len(poly) - 1
+    for i in range(len(poly)):
+        (x1, y1), (x2, y2) = poly[i], poly[j]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12) + x1:
+            ins = not ins
+        j = i
+    return ins
 
 
 def undistort(u, v, k, aspect=16 / 9):

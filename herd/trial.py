@@ -800,7 +800,7 @@ const CAMS = [...new Set(F.map(f => f.cam))].sort();
 const moments = [];                                  // frames of the cameras within 1.5 s: one moment
 F.forEach((f, i) => {
   const last = moments[moments.length - 1];
-  if (last && f.ts - last.ts <= 1.5 && !(f.cam in last.at)) last.at[f.cam] = i;
+  if (last && f.ts - last.ts <= 2.5 && !(f.cam in last.at)) last.at[f.cam] = i;
   else moments.push({ ts: f.ts, at: { [f.cam]: i } });
 });
 const hitOf = f => { const m = {}, t = {}; f.hit.forEach(([i, j]) => { m[i] = j; t[j] = i; }); return [m, t]; };
@@ -1089,13 +1089,14 @@ def relink(cfg, out):
     """--relink: the second pass's store copied to OUT/relink/ (and its gallery), its cross-camera joins, evidence,
     the night's merges and the questions to a person cleared, and each second of it played again through
     mct.TrackletLinker with this config - each camera's tracks as the trial made them, only the joining anew
-    (new floor_points, link_* settings, clocks). Then the night's merge by place. -> the new store's path."""
+    (new floor_points, link_* settings, clocks, [[priority_zones]] - the bursts weighed by them too). Then the
+    night's merge by place. -> the new store's path."""
     import contextlib
     import io
     import sqlite3
     import gallery as gallery_mod
     from mct import TrackletLinker
-    from pipeline import merge_by_place
+    from pipeline import fill_zone_weights, merge_by_place
     from store import Store
     src = os.path.join(out, "pass2", "herd.sqlite")
     if not os.path.exists(src):
@@ -1114,6 +1115,9 @@ def relink(cfg, out):
     store.execute("DELETE FROM events WHERE kind IN ('merged-by-place', 'clocks', 'merge-reviews')")
     cfg = copy.deepcopy(cfg)
     cfg["mct"].update(enabled=True, mode="link")
+    low, high = fill_zone_weights(store, cfg)             # the bursts' weights in naming by this config's zones
+    if cfg.get("priority_zones"):
+        print(f"[relink] priority zones: {low} bursts weighed low, {high} high", flush=True)
     cams = {c["id"] for c in cfg["cameras"]}
     per = collections.defaultdict(lambda: collections.defaultdict(list))
     for cam, track, ts, x1, y1, x2, y2, pl in store.query("SELECT cam, track, ts, x1, y1, x2, y2, p_lying FROM seconds "

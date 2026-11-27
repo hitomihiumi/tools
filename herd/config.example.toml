@@ -143,3 +143,13 @@ url = "rtsp://user:password@10.0.0.12:554/stream1"
 mask = [[0.05, 0.0], [1.0, 0.0], [1.0, 1.0], [0.05, 1.0]]
 
 # [[cameras]]  cam3, cam4, cam5 the same way
+
+# Zones of the floor where some cameras see the cows well ("high") or badly ("low"), drawn in herd.py studio
+# (tool Priority, on any calibrated camera or the plan) - one zone for every camera, its level set on each. Where a
+# camera is low, its boxes count [mct] link_zone_low (0.25) when cows are joined across cameras and its bursts
+# [identity] name_zone_low (0.25) in naming them; a high one's bursts name_zone_high (2). A camera not named: as
+# anywhere else.
+# [[priority_zones]]
+# name = "feed rail"
+# floor = [[300, -100], [1500, -100], [1500, 200], [300, 200]]   # cm on the floor plan
+# cameras = {cam1 = "low", cam3 = "low", cam2 = "high", cam4 = "high"}

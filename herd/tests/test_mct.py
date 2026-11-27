@@ -2419,3 +2419,26 @@ def test_group_veto_a_third_camera_that_saw_the_two_cows_apart():
         if veto:
             assert lk._cross("c1", "c2", 69.0) < -veto and lk.stats["link_group_veto"] > 0
     assert joined == {0.0: True, 30.0: False}
+
+
+def test_priority_zone_low_discounts_a_cameras_evidence_there():
+    """[[priority_zones]]: where a zone puts a camera "low", its boxes' evidence with the other cameras counts
+    link_zone_low; "high", no zone, or a cow outside it count in full. "low" wins where two zones overlap."""
+    import mct
+    from common import PriorityZones
+    pts = [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000], [0, 1, 0, 1000]]
+    rail = {"name": "rail", "floor": [[0, 0], [1000, 0], [1000, 300], [0, 300]], "cameras": {"a": "low", "b": "high"}}
+    ev = {}
+    for zones in ("none", "rail"):
+        for where, box in (("in", [0.45, 0.10, 0.55, 0.20]), ("out", [0.45, 0.60, 0.55, 0.70])):
+            cfg = _cfg()
+            cfg["cameras"] = [{"id": c, "mask": [], "floor_points": pts} for c in ("a", "b")]
+            cfg["mct"].update(link_rule="llr", link_dist=160.0, link_zone_low=0.25)
+            cfg["priority_zones"] = [rail] if zones == "rail" else []
+            lk = mct.TrackletLinker(cfg)
+            lk.update_all(0.0, {"a": [{"box": box}], "b": [{"box": box}]})
+            ev[(zones, where)] = next(iter(lk.ev[next(iter(lk.ev))].values()))
+    assert ev[("none", "in")] > 0 and np.isclose(ev[("rail", "in")], 0.25 * ev[("none", "in")])
+    assert ev[("rail", "out")] == ev[("none", "out")]
+    both = PriorityZones({"cameras": [], "mct": {}, "priority_zones": [rail, dict(rail, cameras={"a": "high"})]})
+    assert both.level("a", (500, 100)) == "low" and both.level("b", (500, 100)) == "high"
