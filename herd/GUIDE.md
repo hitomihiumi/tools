@@ -568,8 +568,34 @@ by the config's zones. No zones: nothing changes. Tried on 09 Nov with a zone gu
 feeding (x 300-1500, y -100-200 cm; cam1, cam3 low, cam2, cam4 high), three trials' relinks: 59.5 / 56.2 / 50.4% as
 they were; cam1, cam3 low in joining only 54.8 / 54.4 / 53.0, in naming only 59.5 / 56.2 / 51.0, both 54.8 / 54.4 /
 51.6; with cam2, cam4 high too 51.1 / 53.8 / 52.2 - there cam1 and cam3 join cows well (cam1 sees most of the
-feeding). The zone wants the barn's own eyes: draw it where those cameras really fail, then check with `trial
---relink`.
+feeding). The zone drawn in the studio along the whole rail (x 0-2580, y -150-350 cm; 44% of the bursts in it), cam2
+and cam4 high: 55.8 / 56.3 / 50.4% (high 1.5 alike); cam1, cam3 low too 47.3 / 54.7 / 52.0; every camera low in
+naming only (0.25 or 0.05) 56.4 / 56.0 / 51.0 - none better. At the rail every camera names badly: its confirmed
+bursts right 46-62% (cam1), 35-52% (cam2), 58-73% (cam3), 49-66% (cam4) against 72-100% elsewhere, cam2 the worst -
+so no camera there is one to trust, and weighing the rail's bursts down does not help either: the groups the rail
+mixes (cows packed head to head, one camera's track onto a neighbour) are wrong before any name.
+
+**A cow one camera misses at the rail, filled in from another: tried, not kept.** 74% of the labelled boxes are at
+the rail; there cam1 and cam3 miss 34% / 42% of the cows (cows seen from behind, only the backs), cam2 and cam4 6-7%,
+and cam2, cam4 put 16-20% on another cow's track. Every cow cam1 or cam3 missed there the other two saw. Offline (three
+trials, the joins as relinked): where cam2 / cam4 see a cow at the rail and cam1 / cam3 have no box within 120 cm,
+a box there - her floor point taken into the camera at her body's height, the camera's own median box size at that
+place - under a track joined to her group: not found 1595 -> 1318, IDF1 59.5 -> 59.1, 56.2 -> 55.9, 51.0 -> 50.7%;
+relinked with the filled boxes instead 58.4 / 53.3 / 49.7; only for groups with a sure name (80% of 4 bursts or
+more) +-0.1. Of 277 filled boxes on a labelled cow 190 fell on a neighbour: the floor between two cameras is known to
+50-100 cm there and the cows stand ~75 cm apart. A box placed by geometry needs the geometry finer than the cows'
+spacing.
+
+**A camera's own tracker at the rail (`[tracker]`): `iou = 0.5` measured best.** The second pass played again from
+the video (the gallery of `trial_new_labels_2`'s first pass, `barn_rec_plan.toml` without zones, `--overlap`; one
+replay each, ~25 min): as it is (`iou` 0.3) 49.0%. `iou` 0.5: 52.2% (cam2 54.2 -> 55.1, cam4 50.1 -> 58.2, cam3
+45.6 -> 42.9); at the rail the boxes on another cow's track 817 -> 553 (cam2 16 -> 11%, cam4 20 -> 13%, cam1 15 -> 9%),
+missed the same; wrong names 2939 -> 2335, unnamed 104 -> 623. `iou` 0.6: 51.2% (cam2 58.9, wrong names 2003, unnamed
+1142 - a track broken more often has fewer bursts to be named by). `low_score` 0.15: 52.2% for another reason - missed
+at the rail 1291 -> 810 (cam3 42 -> 22%, cam3's IDF1 55.1) but on another cow's track 817 -> 1223 (cam4 29%);
+with `iou` 0.5 together 46.2%. `max_age_s` 2: 43.7%. The tracker's switches at the rail are cows standing still, a
+neighbour's box overlapping hers by 0.3-0.5: a stricter match keeps them apart; a weak box let in at the rail is as
+often the neighbour's.
 
 **Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
 `trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
