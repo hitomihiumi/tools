@@ -114,6 +114,7 @@ def track_map(store, min_share=0.5, joins=True):
 
 ONE_NAME_OVERLAP_S = 5        # two groups' tracks on one camera this many seconds at once: two cows (collect.name)
 ONE_NAME_SHARE = 0.6          # ... a group gives up its own name only beside its holder this share of its life (GUIDE)
+ONE_NAME_MARGIN = 0           # ... and only for a name its cameras gave by more bursts than this over their next (GUIDE)
 
 
 def _one_name_each(store, roots, aliases, out, options, total):
@@ -148,13 +149,13 @@ def _one_name_each(store, roots, aliases, out, options, total):
         return any(c1 == c2 and min(l1, l2) - max(f1, f2) >= need for c1, f1, l1 in life[g] for c2, f2, l2 in life[h])
     span = {g: max(1.0, sum(l - f for _, f, l in v)) for g, v in life.items()}
 
-    def beaten(g, h, cow, first):
+    def beaten(g, h, cow, first, sure):
         """g may not take cow beside h, who took it first: its other names never; its own one only where most of its
         life (ONE_NAME_SHARE) is beside h - a track that went over to a neighbour's cow for its last minutes was hers
-        before, and keeps her name."""
+        before, and keeps her name; not sure (its cameras tied that name with another: ONE_NAME_MARGIN) - never."""
         if not clash(g, h):
             return False
-        return not first or ovl(g, h) >= ONE_NAME_SHARE * span.get(g, 1.0)
+        return not (first and sure) or ovl(g, h) >= ONE_NAME_SHARE * span.get(g, 1.0)
     cand = []
     for g, cow in out.items():
         names = [cow] + [c for c, _ in options.get(g, []) if c != cow]
@@ -164,8 +165,9 @@ def _one_name_each(store, roots, aliases, out, options, total):
             cand.append((n[c], regret, i == 0, g, c))
     cand.sort(key=lambda x: (-x[0], -x[1], not x[2], x[3], x[4]))
     got, holders = {}, collections.defaultdict(list)
-    for _, _, first, g, cow in cand:
-        if g in got or any(beaten(g, h, cow, first) for h in holders[cow]):
+    for _, regret, first, g, cow in cand:
+        sure = regret > ONE_NAME_MARGIN                        # its cameras' names tied: no leniency (GUIDE)
+        if g in got or any(beaten(g, h, cow, first, sure) for h in holders[cow]):
             continue
         got[g] = cow
         holders[cow].append(g)

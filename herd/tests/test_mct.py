@@ -1823,8 +1823,9 @@ def test_report_a_weak_name_beside_its_owner_goes():
     """The barn's 09 Nov cam4: a group named A by one burst of two on a camera joined to it (its own camera unsure),
     seen beside the group all its cameras name A most of its life: it has no other name of its own, so it goes
     unnamed - not two boxes of A in one frame. A track beside A's for under ONE_NAME_SHARE of its life (one that went
-    over to a neighbour for its last minutes) keeps its A. Two tracks of one camera together under 5 s (a track
-    ending as the next begins) do not count as seen together."""
+    over to a neighbour for its last minutes) keeps its A - but not a group whose cameras tied A with another name
+    (the barn's cow 6: 08 by 2 bursts to 05's 2, beside 08's holder a third of its life): it takes the other. Two tracks of one camera together under
+    5 s (a track ending as the next begins) do not count as seen together."""
     import report
     from store import Store
     row = lambda cam, tr, ts, cow: (cam, tr, ts, "confirmed", cow, 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100)
@@ -1834,9 +1835,13 @@ def test_report_a_weak_name_beside_its_owner_goes():
         store.seconds(sec("cam4", "own4", 0, 900) + sec("cam3", "own3", 0, 900)       # the cow A
                       + sec("cam4", "w4", 0, 900) + sec("cam2", "w2", 700, 880)       # the group named A by one burst
                       + sec("cam1", "s1", 0, 100) + sec("cam1", "s2", 97, 300)        # 3 s together: one after another
-                      + sec("cam3", "late", 800, 1500))                               # beside own3 100 s of 700
+                      + sec("cam3", "late", 800, 1500)                                # beside own3 100 s of 700
+                      + sec("cam4", "tie", 800, 1500) + sec("cam1", "tie1", 800, 1500))  # so: A or 9, tied
         for k in range(3):
             store.burst(row("cam3", "late", 1000.0 + 60 * k, "A"))
+        for k in range(2):
+            store.burst(row("cam4", "tie", 1000.0 + 60 * k, "A"))
+            store.burst(row("cam1", "tie1", 1000.0 + 60 * k, "9"))
         for k in range(6):
             store.burst(row("cam4", "own4", 60.0 * k, "A"))
             store.burst(row("cam3", "own3", 60.0 * k + 5, "A"))
@@ -1848,9 +1853,10 @@ def test_report_a_weak_name_beside_its_owner_goes():
         store.burst(row("cam1", "s2", 200.0, "G"))
         store.link_tracks(1.0, "own3", "own4")
         store.link_tracks(1.0, "w2", "w4")
+        store.link_tracks(1.0, "tie", "tie1")
         tm = report.track_map(store)
         assert tm["own4"] == tm["own3"] == "A" and "w4" not in tm and "w2" not in tm
-        assert tm["late"] == "A"
+        assert tm["late"] == "A" and tm["tie"] == tm["tie1"] == "9"      # its other camera's name, no one's
         assert tm["s1"] == tm["s2"] == "G"
 
 

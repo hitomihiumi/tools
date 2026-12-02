@@ -633,6 +633,17 @@ on average on the replays, to -4.3 - a track switched to a neighbour for its las
 lost every right minute; 0.3 +0.9 (worst -1.3); 0.45 +2.1 (worst -1.1); 0.75 +0.75; 0.9 +0.3. A cap on how much
 weaker the loser's votes must be (a half, a quarter): no better than the share.
 
+**No 60% leniency for a name its cameras tied (`ONE_NAME_MARGIN` 0): kept.** The trial on the rebuilt image
+(rec_09_11, v2, 77.7%): your cow 6 under -08 on cam1-cam3, 169 boxes, all wrong - the name -08 is cow 12's (512
+boxes, 48 bursts). Her group (4 cameras, 12:02-12:16) had 2 bursts -08 and 2 -05, none of her own; its cameras
+tied and the name order gave -08. Beside -08's holder on cam1 and cam2 for 483 s, 32% of its 1523 s - under 0.6,
+so it kept -08. Now a group's own name is kept beside its holder only if its cameras gave it by more bursts than
+their next name; a tie takes the other name or none. The trial 77.7 -> 77.9% (wrong names 1023 -> 732, unnamed
+1229 -> 1689; cam3 64.2 -> 67.4, cam2 83.4 -> 80.8), -08 no longer on two of your cows; the v2 trial (old run)
+75.1 -> 75.1; the eight replays +0.24 on average, never worse (0 to +1.3). A margin of 1 or 2: +0.9 on the trial
+but -0.15 on average, to -2.9; a tie counted over all the group's bursts (not only its cameras' names): -0.5, to
+-2.2; at least 3 bursts of its own: +0.2, worst -0.8 and -1.1 on the v2 trial.
+
 **Masks in place of boxes for the camera's tracker (Mask R-CNN, COCO): tried offline, not kept.** torchvision's
 `maskrcnn_resnet50_fpn_v2` (COCO weights, no training) on the 680 labelled frames, each labelled cow given the mask
 of the animal detection that fits her box (box IoU 0.3). A mask for 99% of cam2's and cam4's cows, 79% / 76% of cam1's
