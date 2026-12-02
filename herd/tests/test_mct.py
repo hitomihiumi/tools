@@ -881,6 +881,8 @@ def test_trial_scored_against_your_ids():
         for tr in ("t1", "t2"):
             for k in range(3):
                 s.burst(("cam1", tr, 100.0 + k, "confirmed", "P1", 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100))
+        # the names as given (track_map would not give two tracks seen together one name: _one_name_each)
+        s.put_track_names({"t1": "P1", "t2": "P1"})
         boxes = os.path.join(d, "boxes")
         os.makedirs(boxes)
         frames = [{"file": f"cam1/{t}.jpg", "cam": "cam1", "ts": float(t), "w": 1920, "h": 1080}
@@ -1815,6 +1817,41 @@ def test_report_two_cows_named_crossed_get_a_name_each():
         tm = report.track_map(store)
         assert tm["x1"] == tm["x2"] != tm["y1"] == tm["y2"]
         assert tm["y1"] == "A" and tm["x1"] == "B"                          # 8 + 6 beats 8 + 5
+
+
+def test_report_a_weak_name_beside_its_owner_goes():
+    """The barn's 09 Nov cam4: a group named A by one burst of two on a camera joined to it (its own camera unsure),
+    seen beside the group all its cameras name A most of its life: it has no other name of its own, so it goes
+    unnamed - not two boxes of A in one frame. A track beside A's for under ONE_NAME_SHARE of its life (one that went
+    over to a neighbour for its last minutes) keeps its A. Two tracks of one camera together under 5 s (a track
+    ending as the next begins) do not count as seen together."""
+    import report
+    from store import Store
+    row = lambda cam, tr, ts, cow: (cam, tr, ts, "confirmed", cow, 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100)
+    sec = lambda cam, tr, a, b: [(cam, tr, float(t), 0.1, 0.1, 0.2, 0.2, "lying", "none", 0.9) for t in range(a, b)]
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(os.path.join(d, "s.sqlite"))
+        store.seconds(sec("cam4", "own4", 0, 900) + sec("cam3", "own3", 0, 900)       # the cow A
+                      + sec("cam4", "w4", 0, 900) + sec("cam2", "w2", 700, 880)       # the group named A by one burst
+                      + sec("cam1", "s1", 0, 100) + sec("cam1", "s2", 97, 300)        # 3 s together: one after another
+                      + sec("cam3", "late", 800, 1500))                               # beside own3 100 s of 700
+        for k in range(3):
+            store.burst(row("cam3", "late", 1000.0 + 60 * k, "A"))
+        for k in range(6):
+            store.burst(row("cam4", "own4", 60.0 * k, "A"))
+            store.burst(row("cam3", "own3", 60.0 * k + 5, "A"))
+        for k, cow in enumerate(("B", "C", "D", "E")):                                # w4 its own: unsure
+            store.burst(row("cam4", "w4", 60.0 * k + 10, cow))
+        store.burst(row("cam2", "w2", 720.0, "A"))
+        store.burst(row("cam2", "w2", 780.0, "F"))
+        store.burst(row("cam1", "s1", 50.0, "G"))
+        store.burst(row("cam1", "s2", 200.0, "G"))
+        store.link_tracks(1.0, "own3", "own4")
+        store.link_tracks(1.0, "w2", "w4")
+        tm = report.track_map(store)
+        assert tm["own4"] == tm["own3"] == "A" and "w4" not in tm and "w2" not in tm
+        assert tm["late"] == "A"
+        assert tm["s1"] == tm["s2"] == "G"
 
 
 def test_a_camera_of_its_own_tiles_asks_the_detector_so():

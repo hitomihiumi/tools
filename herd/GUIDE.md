@@ -616,6 +616,23 @@ votes too at 0.3: -0.2 at 2/3, +1.15 at 0.5 (worst -1.8). `p` of a confirmed bur
 The night's merge by place still compares names at 2/3 (pipeline: a wrong merge is hard to undo). One recording,
 one gallery: ~+2 is the size, not the number.
 
+**Two groups seen together on one camera not given one name (`report._one_name_each`, `ONE_NAME_SHARE` 0.6):
+kept.** Each joined group was named by its own votes alone; the old check moved a group only to another name its
+cameras gave it, and only if free - so a group named by almost nothing kept a name another group held by twenty
+bursts. The v2 trial on rec_09_11: 36 pairs of groups alive together on one camera under one name, 2990 of 8178
+named boxes (37%) sharing their name with another box of their frame (676 of 680 frames). E.g. cam4's track 20,
+its own bursts -04 4 / -12 3 / -13 2 (unsure), named -10 by one burst of two of a cam2 track joined to it for 3
+minutes (a tie at 0.5), beside the group 20 bursts named -10; that track was cow 10's until 12:16:18 and cow 5's
+after (the camera's tracker), so cow 5 showed as -10 beside cow 10. Now (collect.name's rule) the (group, name)
+with the most bursts first; beside a group that took its name, a group takes another of its names only where no
+group beside it has it, and keeps its own unless it spent 60% of its life beside the holder; with none, no name.
+The naming alone scored again (IDF1 against the old check): the v2 trial 66.0 -> 75.1% (right boxes 5444 -> 5770,
+wrong names 2632 -> 1201, unnamed 163 -> 1268; cam1 67.2 -> 76.4, cam2 66.7 -> 75.5, cam3 56.6 -> 65.3, cam4 75.0 ->
+81.8); the same trial with v1 58.4 -> 61.2%; the eight replays +0.4 to +3.7, +1.85 on average. The share: 0 (never beside the holder) +9.6 on v2 but -1.3
+on average on the replays, to -4.3 - a track switched to a neighbour for its last minutes was right before, and
+lost every right minute; 0.3 +0.9 (worst -1.3); 0.45 +2.1 (worst -1.1); 0.75 +0.75; 0.9 +0.3. A cap on how much
+weaker the loser's votes must be (a half, a quarter): no better than the share.
+
 **Masks in place of boxes for the camera's tracker (Mask R-CNN, COCO): tried offline, not kept.** torchvision's
 `maskrcnn_resnet50_fpn_v2` (COCO weights, no training) on the 680 labelled frames, each labelled cow given the mask
 of the animal detection that fits her box (box IoU 0.3). A mask for 99% of cam2's and cam4's cows, 79% / 76% of cam1's
@@ -640,6 +657,24 @@ labelled box's height, quarters): cam2's farthest quarter 21% on another's track
 the nearer 1-10% / 0.5%; cam4 8-16% in every quarter (1.3-1.9 neighbours over each cow's box everywhere along its
 row). So it is the detector's boxes in a packed row, more than the tracker or the joins: training it on the rail
 (8300 labelled boxes there), or tiles (`[[cameras]] tiles`, ~3x the detector's time: cam2's far cows) - none here.
+
+**The detector fine-tuned on the barn's labels (v2): kept beside v1.** v1 = `detector_rfdetr_large_zenodo_mmcows_
+opencows_ft/best` as it was; v2 = `..._ft_rail/best`: v1's weights trained 12 epochs on `labels_09_11_fixed.json`
+(`herd.py boxes export --block-min 5`: 531 frames / 6560 cows to train, 149 / 1770 held out by 5-minute blocks of a
+camera; no cam4 among them) on the 6 GB laptop GPU - batch 1, 8 accumulated, activations checkpointed, one scale,
+lr 5e-5, ~20 min (`train_rail.py` beside it; an image `herd:latest` + `rfdetr[train]==1.12.1`). No `box_calib.json`
+for v2 (v1's is fitted to CBVD-5's habit). The test: `boxes_first10` (23 Oct, cam1 and cam2 placed as they were then
+- other views, cows nearer; 120 frames, 2879 cows; neither has seen them), `barn_first10.toml` (every setting of
+`barn_rec_plan.toml`, the two cameras' own `exclude`, `[mct]` off: no floor for them, `max_cows` 30). Boxes at the
+config's 0.35 (IoU 0.5): found 79.8 -> 90.6% (cam1 74.0 -> 93.0, cam2 84.8 -> 88.5), right 92.0 -> 92.3%, F1 0.855 ->
+0.914 (missed 582 -> 271, extra 199 -> 217); the best F1's threshold 0.35 for v2 (0.3 for v1). The rail's held-out
+blocks (the same recording - flattering): found 76.3 -> 97.2% (cam3 64 -> 98), F1 0.847 -> 0.962. The trial on
+rec_first10 (both passes, scored on labels_first10; per camera, `[mct]` off so a cow has a name per camera): cam1
+IDF1 56.7 -> 74.6%, cam2 76.1 -> 72.7% (not found 484 -> 204, unnamed 556 -> 527, wrong names 621 -> 818; right
+boxes 1610 -> 1866). One 10-minute trial; cam2's -3.4 is within what one gallery's luck moves. (With `max_cows` 13
+from the plan config only 13 of the 30 cows got names: cam1 42.7 -> 49.4, cam2 56.5 -> 55.1.) The trial on rec_09_11
+(`barn_rec_plan.toml`, only `weights` changed; v2 there scores on the frames it learnt from - flattering): IDF1 58.4 ->
+66.0% (not found 1587 -> 90 boxes, cam3 50.9 -> 56.6, cam4 57.5 -> 75.0); with the naming below 61.2 -> 75.1%.
 
 **Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
 `trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
