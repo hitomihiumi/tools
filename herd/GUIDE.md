@@ -597,6 +597,14 @@ with `iou` 0.5 together 46.2%. `max_age_s` 2: 43.7%. The tracker's switches at t
 neighbour's box overlapping hers by 0.3-0.5: a stricter match keeps them apart; a weak box let in at the rail is as
 often the neighbour's.
 
+**Each camera its own tracker (`[[cameras]] iou`, `low_score`): tried, not kept.** A camera's entry may set its own
+`iou` and `low_score` (over `[tracker]`'s). The same replay: `iou` 0.5 everywhere, `low_score` 0.15 on cam1 and cam3
+only: 48.4% (cam3 at the rail missed 19%, but 30% on another cow's track); cam2, cam4 at `iou` 0.5 and cam1, cam3 at 0.3
+with `low_score` 0.15 - each the setting it measured best with - 47.2% (cam2 60.3, but cam1 53.7, cam4 52.6, wrong
+names 3269). cam3 at the same settings as in the `low_score`-everywhere replay (55.1) names 46.1 here: a camera's
+IDF1 follows the joins with the other cameras as much as its own tracks, and one camera's weak boxes on a neighbour
+carry over to the others' names. `iou` 0.5 on every camera, no `low_score`, stays the best measured (52.2%).
+
 **Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
 `trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
 50.5% (0.1 with `link_sigma = 20`: 57.3%); `link_px` 4 / 8 / 12 with `link_sigma = 30`: 52.3 / 58.7 / 58.6%, 8 with
