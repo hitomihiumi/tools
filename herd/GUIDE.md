@@ -605,6 +605,17 @@ names 3269). cam3 at the same settings as in the `low_score`-everywhere replay (
 IDF1 follows the joins with the other cameras as much as its own tracks, and one camera's weak boxes on a neighbour
 carry over to the others' names. `iou` 0.5 on every camera, no `low_score`, stays the best measured (52.2%).
 
+**A track named by half its bursts, not two thirds (`report.track_map` min_share 0.5): kept.** A camera's confirmed
+bursts in a group name it when one cow has `min_share` of them. The eight replays above scored again (no play, only
+the naming; IDF1 against 2/3): 0.5 (a tie: the first cow by name) +1.75 on average, better in 6, worst -0.5 (base
+49.0 -> 48.5; `iou` 0.5 52.2 -> 55.8, unnamed 623 -> 164, wrong names 2335 -> 2364; `max_age_s` 2 43.7 -> 48.8);
+over half strictly (0.501) +1.0, worst -1.3 - on `iou` 0.5 none: its whole gain is ties. An unnamed track is all
+missed; a named one counts if right more than about a third of the time. Not kept: each vote weighed by its burst's
+margin (capped 2): -1.65 at 2/3, +-0 at 0.5 (+2.5 on two replays, -6.0 / -5.5 on others); the tentative bursts'
+votes too at 0.3: -0.2 at 2/3, +1.15 at 0.5 (worst -1.8). `p` of a confirmed burst is ~0.99: nothing to weigh by.
+The night's merge by place still compares names at 2/3 (pipeline: a wrong merge is hard to undo). One recording,
+one gallery: ~+2 is the size, not the number.
+
 **Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
 `trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
 50.5% (0.1 with `link_sigma = 20`: 57.3%); `link_px` 4 / 8 / 12 with `link_sigma = 30`: 52.3 / 58.7 / 58.6%, 8 with

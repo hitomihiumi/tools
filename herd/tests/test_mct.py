@@ -926,8 +926,8 @@ def test_trial_says_why_a_track_has_no_cow():
         for k in range(3):
             b("named", "confirmed", "P1", 100.0 + k)
             b("unsure", "tentative", "P2", 100.0 + k)
-        b("split", "confirmed", "P1", 100.0)
-        b("split", "confirmed", "P3", 101.0)
+        for k, cow in enumerate(("P1", "P1", "P3", "P3", "P4")):             # 2 of 5 at most: under half
+            b("split", "confirmed", cow, 100.0 + k)
         why = trial.unnamed(s, report.track_map(s))
         assert set(why) == {"short", "unsure", "split"}
         assert "no burst" in why["short"] and "none sure" in why["unsure"] and "split" in why["split"]
@@ -1438,13 +1438,13 @@ def test_trial_relink_joins_a_recorded_trial_anew():
 def test_joined_tracks_two_cameras_two_names_one_cow():
     """cam1 named her A (7 bursts), cam2 B (10): joined, the two-thirds rule over the group gave no name at all.
     Each camera clear on its own: the group takes B (more bursts), the night sees A and B as one cow. A camera
-    split between two names is left out: the other's clear C names the group (cam1's C/D 3 to 3 undid it before)."""
+    split between names is left out: the other's clear C names the group (cam1's C/D/E 3/3/2 undid it before)."""
     import report
     from store import Store
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
         for cam, tr, cow, n in (("cam1", "ta", "A", 7), ("cam2", "tb", "B", 10), ("cam1", "tc", "C", 3),
-                                ("cam1", "tc", "D", 3), ("cam2", "td", "C", 5)):
+                                ("cam1", "tc", "D", 3), ("cam1", "tc", "E", 2), ("cam2", "td", "C", 5)):
             for k in range(n):
                 store.burst((cam, tr, 100.0 + k, "confirmed", cow, 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100))
         store.link_tracks(150.0, "tb", "ta")
@@ -1679,26 +1679,26 @@ def test_link_rival_a_crossed_join_the_evidence_turned_against_is_undone():
 
 
 def test_report_names_a_joined_cow_though_one_camera_is_unsure():
-    """A joined cow whose bursts on one camera split 4 to 3 and on the other agree: named by the sure camera (the
+    """A joined cow whose bursts on one camera split 3/2/2 and on the other agree: named by the sure camera (the
     barn's cow 10 was unnamed for the whole recording); every camera unsure, by all their bursts together."""
     import report
     from store import Store
     row = lambda cam, tr, k, cow: (cam, tr, 100.0 + k, "confirmed", cow, 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100)
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
-        for k, cow in enumerate("AAAABBB"):
+        for k, cow in enumerate("AAABBCC"):
             store.burst(row("cam1", "t1", k, cow))
         for k in range(2):
             store.burst(row("cam2", "t2", 10 + k, "A"))
         store.link_tracks(150.0, "t2", "t1")
         assert report.track_map(store) == {"t1": "A", "t2": "A"}
-        store2 = Store(os.path.join(d, "s2.sqlite"))                    # both unsure: 4+3 A, 3+0... together
-        for k, cow in enumerate("AAAABBB"):
+        store2 = Store(os.path.join(d, "s2.sqlite"))                    # both unsure, and together too
+        for k, cow in enumerate("AAABBCC"):
             store2.burst(row("cam1", "u1", k, cow))
-        for k, cow in enumerate("AAAB"):
-            store2.burst(row("cam2", "u2", 10 + k, cow if k else "B"))
+        for k, cow in enumerate("ABCD"):
+            store2.burst(row("cam2", "u2", 10 + k, cow))
         store2.link_tracks(150.0, "u2", "u1")
-        assert report.track_map(store2) == {}                           # 6 A of 11: no clear majority
+        assert report.track_map(store2) == {}                           # 4 A of 11: no majority
         assert report.track_map(store2, joins=False) == {}
 
 

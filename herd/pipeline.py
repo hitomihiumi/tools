@@ -794,7 +794,7 @@ def merge_by_place(gallery, store, cfg, now):
         return done
     # each track by its own bursts (aliases followed, joins not): a joined pair whose tracks two cameras named
     # differently is the strongest evidence of one cow under two names
-    tm = track_map(store, joins=False)
+    tm = track_map(store, min_share=2 / 3, joins=False)     # sure names only: a merge is hard to undo
     aliases = store.aliases()
     canon = lambda c: aliases.get(c, c)
     apart = {(tm[a], tm[b]) for a, b in store.cannot_link_pairs(since)

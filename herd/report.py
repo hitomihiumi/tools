@@ -59,8 +59,12 @@ def day_expr(cfg):
     return f"date(ts + {off}, 'unixepoch')"
 
 
-def track_map(store, min_share=2 / 3, joins=True):
-    """track -> cow from its confirmed bursts; tracks without a clear majority are left out.
+def track_map(store, min_share=0.5, joins=True):
+    """track -> cow from its confirmed bursts; tracks without a majority are left out.
+
+    min_share 0.5: half of a camera's bursts name her (a tie: the first cow by name) - an unnamed track is all
+    missed, a named one right more often than a third of the time is worth its name (eight replays of the barn's
+    recording: +1.75 IDF1 on average over 2/3, worst -0.5; GUIDE). The night compares at 2/3 (pipeline).
 
     joins (store.track_links, mct): tracks joined into one cow are named together - by each camera whose bursts in
     the group have a clear majority (min_share) of their own, a camera unsure left out (the barn's cow 10: cam1 4
