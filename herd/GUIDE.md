@@ -616,6 +616,31 @@ votes too at 0.3: -0.2 at 2/3, +1.15 at 0.5 (worst -1.8). `p` of a confirmed bur
 The night's merge by place still compares names at 2/3 (pipeline: a wrong merge is hard to undo). One recording,
 one gallery: ~+2 is the size, not the number.
 
+**Masks in place of boxes for the camera's tracker (Mask R-CNN, COCO): tried offline, not kept.** torchvision's
+`maskrcnn_resnet50_fpn_v2` (COCO weights, no training) on the 680 labelled frames, each labelled cow given the mask
+of the animal detection that fits her box (box IoU 0.3). A mask for 99% of cam2's and cam4's cows, 79% / 76% of cam1's
+and cam3's at the rail (the backs). Two neighbours at the rail in one frame overlap far less as masks: box IoU 0.13-0.19
+(over 0.3: 4-18% of pairs), mask IoU 0.03-0.06 (2-6%). But the tracker's own question - a cow at the rail, a
+neighbour near, 10 s later: whose box overlaps hers most - the labelled boxes answer it already: she 94%, a
+neighbour 3% (4152 cows); masks she 86%, a neighbour 4% (a mask changes shape more than a box, and a fifth of
+cam1's and cam3's have none); her margin over the neighbour the same (+0.52-0.61 either way). So the switches at the
+rail (11-13% of cam2's and cam4's boxes on another cow's track at `iou` 0.5) are not two true boxes overlapping: they
+come where the detector's boxes are not the cows' (two cows in one box, a cow missed) and where a track lost is
+taken back by look. A second model on every frame for the GPU would not pay.
+
+**Where a camera's track goes over to another cow at the rail (cam2, cam4, the `iou` 0.5 replay).** A switch: a
+track on cow A at one labelled moment, on B at the next two; the second it went over: the first its box overlaps B's
+labelled place more than A's; what the camera's boxes were then. 71 switches, 1405 labelled boxes on the wrong cow
+after them: the track's box between two cows of a packed row (A's and B's labelled boxes overlapping each other by
+about half; the detector's box half on each, a second later half a cow along; a box over both counted in it) 38
+switches / 656 boxes; the detector lost A and the track took the box beside 11 / 311; taken back after a gap
+(1-5 s or more) 15 / 245; B walked into the place 7 / 193. Seen on the frames: the same pairs again and again
+(cam4's cows 5 and 7, 4 and 5), cows standing side by side in the row the camera looks along. By distance (the
+labelled box's height, quarters): cam2's farthest quarter 21% on another's track and 22% missed, the next 9% / 4%,
+the nearer 1-10% / 0.5%; cam4 8-16% in every quarter (1.3-1.9 neighbours over each cow's box everywhere along its
+row). So it is the detector's boxes in a packed row, more than the tracker or the joins: training it on the rail
+(8300 labelled boxes there), or tiles (`[[cameras]] tiles`, ~3x the detector's time: cam2's far cows) - none here.
+
 **Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
 `trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
 50.5% (0.1 with `link_sigma = 20`: 57.3%); `link_px` 4 / 8 / 12 with `link_sigma = 30`: 52.3 / 58.7 / 58.6%, 8 with
