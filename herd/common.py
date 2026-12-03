@@ -63,7 +63,7 @@ DEFAULTS = {
                  "merge_similarity": 0.68, "merge_max_conflict_rate": 0.005,
                  # a cow's claim by a track holds this long; a track seen at the same time
                  # elsewhere takes it only with a clearly better burst
-                 "claim_s": 120.0, "claim_steal_margin": 0.08,
+                 "claim_s": 0.0, "claim_steal_margin": 0.08,
                  # two tracks of one camera are two cows once seen together this many seconds with
                  # boxes overlapping less than cannot_link_max_iou (mct.CoSeen)
                  "cannot_link_min_s": 5, "cannot_link_max_iou": 0.3,

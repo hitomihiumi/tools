@@ -134,6 +134,7 @@ def cmd_barn(args):
     start = dt.datetime.fromisoformat(args.start).timestamp()
     cam_cfg = next((c for c in cfg["cameras"] if c["id"] == args.cam), {})
     start += float(cam_cfg.get("time_offset_s") or 0.0)      # the run moved this camera's frames by it
+    farm_tz = dt.timezone(dt.timedelta(hours=cfg["farm"]["timezone_offset_hours"]))
     t0 = start + args.from_min * 60
     t1 = t0 + args.minutes * 60
     secs, tm, nm, bursts = _lookup(store, cfg, args.cam, t0, t1)
@@ -171,7 +172,7 @@ def cmd_barn(args):
             draw_box(img, [x1, y1, x2, y2], colour(cow) if cow else GREY,
                      [f"{label}", f"trk ..{track[-6:]}  {dec}", f"{posture} / {activity}"])
         shown += len(rows)
-        stamp = dt.datetime.fromtimestamp(next_s).strftime("%Y-%m-%d %H:%M:%S")
+        stamp = dt.datetime.fromtimestamp(next_s, farm_tz).strftime("%Y-%m-%d %H:%M:%S")   # the farm's clock, not the host's
         header(img, f"{args.cam}  {stamp}  cows {len(rows)}, identified {sum(tm.get(r[0]) is not None for r in rows)}")
         w.add(img, f"{args.cam} {stamp}")
         next_s += 1

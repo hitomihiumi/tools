@@ -314,8 +314,8 @@ What holds even without `[mct]`:
   and the chains of one burst, are written to `cannot_link` (`mct.CoSeen`). One second
   was not enough: two boxes on one cow made 3–5% of the pairs wrong on MmCows. A burst's cows are matched to the
   gallery together (best assignment, no cow twice), and a cow confirmed on one track
-  is held by it for `claim_s` (120 s): another track seen at the same time gets her
-  only with a burst surer by `claim_steal_margin` (0.08), else the next cow
+  can be held by it for `claim_s` (off: 0; it held the wrong ones too, see below): another track seen at the
+  same time gets her only with a burst surer by `claim_steal_margin` (0.08), else the next cow
   (`claim-kept` events). With `[mct]` the joins count too: a track joined to one seen
   together with the cow's track on another camera is another cow.
 - **new cows** are grouped by average linkage of whole tracks, never joining two
@@ -643,6 +643,51 @@ their next name; a tie takes the other name or none. The trial 77.7 -> 77.9% (wr
 75.1 -> 75.1; the eight replays +0.24 on average, never worse (0 to +1.3). A margin of 1 or 2: +0.9 on the trial
 but -0.15 on average, to -2.9; a tie counted over all the group's bursts (not only its cameras' names): -0.5, to
 -2.2; at least 3 bursts of its own: +0.2, worst -0.8 and -1.1 on the v2 trial.
+
+**The gallery's claims off (`identity.claim_s` 0, was 120): kept.** A cow confirmed on a track was held by it for
+two minutes; another track seen at the same time got her only with a burst surer by 0.08 - but `p` saturates
+(575 of 777 confirmed bursts at 0.999 or more), so no burst was ever surer: the first track confirmed kept her,
+right or wrong. rec_09_11 (v2, trial 77.9%), its 242 claim-kept with both tracks labelled: 123 took the cow from
+her own track (85 left unknown, 37 given another cow - e.g. cam1 12:03, cow 11's track confirmed as cow 10's -02,
+cow 10's own -02 burst then given -12), 45 kept her where she was, 74 neither. The second pass replayed from the
+trial's first-pass gallery: no claims 77.9 -> 82.2% (right boxes 5818 -> 6420, unnamed 1689 -> 1021, wrong names
+732 -> 798; cam1 80.1 -> 84.7, cam2 80.8 -> 81.5, cam3 67.4 -> 75.4, cam4 81.8 -> 86.5); claims compared by `sim`
+instead of `p` 79.9%. v1 (its own trial's gallery): 61.2 -> 64.6% (every camera up, wrong names 1347 -> 1280).
+One pen and one recording; two cows at once on two tracks are kept apart by the naming (`_one_name_each`).
+
+**The joins with cam3 made stricter: tried, not kept.** With the claims off (82.2%) 1021 boxes have no name, 740 of
+them in groups whose name another group held - most of them mixed (#13: cows 7, 9 and 3 from four cameras). Every
+join of the relink judged by the labels (tracks' main cows): wrong cam3-cam4 13 of 28, cam2-cam4 6 of 26, the
+other pairs 0-2 of 14-28; a join is made when the faded evidence crosses `link_llr` (40), so the wrong ones as
+the right ones sit at 42-46. `trial --relink` of 8 stores (the two claims-off replays, trial_tie,
+trial_detector_v1, four replays of v1): `link_llr` for cam3-cam4 alone 120: -1.1 on average (to -3.7);
+`link_group_veto` 80: -0.3 (to -3.3); `link_contra` 0.5: -10; `link_llr` 60 / 80 / 120 on one store: 82.6 / 80.7 /
+83.1 - noise. Even every wrong join refused by the labels: 82.2 -> 85.3, 77.8 -> 78.9, v1 64.2 -> 63.2, the unnamed
+boxes 1021 -> 1085: those cows are unnamed because they are not recognised, not because of the joins. The cameras'
+clocks as measured (all `time_offset_s` 0, what the linker's lags say): 82.2 -> 81.6.
+
+**rec_first10 with its two cameras joined.** `barn_first10.toml` had `[mct]` off (no floor for the cameras of
+23 Oct); barn_own.toml's calibration of 30 Oct is theirs (the same `exclude`; crosscam from the labels, cam2 onto
+cam1, depth x4). One cow's two points on the labels 53 / 166 cm apart (50th / 90th), another cow nearer 32% of the
+time (the pen packed). `trial --relink` of the trial without joins at `link_dist` 70-230: 67.5 / 67.8 / 68.8 (110) /
+66.2 / 67.1 / 66.5 / 64.8 / 61.1%. The trial with the joins (v2, claims off, 110): IDF1 over both cameras 52.7 ->
+72.3% (cam1 73.9 -> 77.5, cam2 73.3 -> 78.9; unnamed 580 -> 84, wrong names 773 -> 593).
+
+**rec_first10's floor stretched again (`crosscam --depth auto` on its own labels).** Its trial drawn pair by pair
+(cam1 | cam2, the labelled moments): joined groups held two cows on the two cameras at 296 of 814 moments seen on
+both - 3 with 15, 8 with 9, 1 with 2, 8 with 6 - each joined from the start and kept. The linker chose the
+nearest: cam1's 8 lay 16 cm from cam2's 6 and 225 cm from cam2's 8. The cows' two points apart along one diagonal
+of the plan, one way for cows near cam2, the other for those far, up to 1-4 m in the middle of the pen (the ones
+at cam2's right edge within 25 cm): the depth, again. Fitted on one 5-minute half of the labels, checked on the
+other: the plan as it was matched the right cow 68% / 56%, stretched (4x along 60 / 45 deg) 80% / 74%; cam2 put
+onto cam1's floor anew (`--apply --onto cam1`, one homography) 61% / 58% - worse. `trial --relink` (which gives the
+trial's own number: 72.35 with the old floor), scored on the half not fitted on: 76.0 -> 77.5-82.3 and 74.9 ->
+77.5-83.4 at link_dist 110-233. Fitted on all of it: 6x along 60 deg; relink at link_dist 145-500 74.8 / 77.1 /
+76.8 / 78.7 (320) / 79.2 / 76.7 - kept 320. IDF1 72.3 -> 78.7% (cam1 77.5 -> 79.5, cam2 78.9 -> 79.1); boxes on a
+group joined to another cow's 272 -> 108, wrong names 593 -> 389, unnamed 84 -> 122; one cow, one name on both
+cameras at once 600 -> 792 of ~1000. Fitted on the recording it is scored on: the halves' numbers are the honest
+ones. What is left: the detector's misses (211, cam2's far right corner, cows of 40x50 px behind the rail; cam1
+sees them), a camera's track going over to another cow (150, cam2's far rail), names (146 another's, 107 none).
 
 **Masks in place of boxes for the camera's tracker (Mask R-CNN, COCO): tried offline, not kept.** torchvision's
 `maskrcnn_resnet50_fpn_v2` (COCO weights, no training) on the 680 labelled frames, each labelled cow given the mask

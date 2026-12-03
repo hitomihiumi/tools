@@ -55,6 +55,7 @@ def test_claims_hold_a_cow_against_a_track_seen_at_the_same_time():
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
         cfg = _cfg()
+        cfg["identity"]["claim_s"] = 120.0                                 # off by default
         shared = pipeline.SharedGallery(_gallery(d, {"A": a, "B": b}), store, cfg, 1000.0)
         out = lambda v: {"fingerprint": v, "quality_max": 0.5, "quality_mean": 0.5}
         d1 = shared.decide(out(_unit(a)), 0.05, 1000.0, "cam1-1")
@@ -1908,7 +1909,9 @@ def test_claims_hold_a_cow_against_a_neighbours_group_on_another_camera():
     a, b = np.eye(16)[0], np.eye(16)[2]
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
-        shared = pipeline.SharedGallery(_gallery(d, {"A": a, "B": b}), store, _cfg(), 1000.0)
+        cfg = _cfg()
+        cfg["identity"]["claim_s"] = 120.0                                 # off by default
+        shared = pipeline.SharedGallery(_gallery(d, {"A": a, "B": b}), store, cfg, 1000.0)
         shared.groups = lambda x, y: {x, y} == {"g-A", "g-n"}        # the linker: two groups, two cows
         out = lambda v: {"fingerprint": v, "quality_max": 0.5, "quality_mean": 0.5}
         assert shared.decide(out(_unit(a)), 0.05, 1000.0, "g-A")["cow"] == "A"

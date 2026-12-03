@@ -823,7 +823,8 @@ class SharedGallery:
     from each camera's tracker and from the chains of one burst), and a cow confirmed on one
     track is that track's for claim_s - another track seen at the same time cannot be the same
     cow unless its burst is clearly surer (claim_steal_margin); otherwise that cow is ruled out
-    for it and the next one is tried."""
+    for it and the next one is tried. Off by default (claim_s 0): the first track confirmed held her even when it
+    was wrong (p saturates at 1, so no burst was ever surer) - rec_09_11 +4.3 IDF1 without it (GUIDE)."""
 
     def __init__(self, gallery, store, cfg, start_ts):
         self.g, self.store, self.cfg = gallery, store, cfg
@@ -930,7 +931,7 @@ class SharedGallery:
                 res["merged_by_place"] = merged
             self.store.event(ts, "nightly", json.dumps(res))
             self.next_nightly = self._next_hour(ts, self.cfg["farm"]["nightly_hour"])
-        hold = self.cfg["identity"].get("claim_s", 120.0)
+        hold = self.cfg["identity"].get("claim_s", 0.0)
         self.claims = {c: v for c, v in self.claims.items() if ts - v[1] <= hold}
 
     def decide_batch(self, items, ts):
