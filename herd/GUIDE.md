@@ -790,6 +790,19 @@ evidence with the group's other cameras leaving (before, a track taken back late
 for minutes). The barn's four trials relinked: IDF1 68.2 -> 69.0%, 74.0%, 77.7 -> 79.1%, 77.5 -> 78.9%; cow 19 on
 one track on both cameras 27 -> 56 of 56 moments; `mct_sim` alike (0.692 -> 0.693).
 
+**A track gone off with another cow, taken out without a join asking (tried, not kept).** rec_09_11's moments drawn
+camera by camera (the claims-off replay): at 12:15 cow 5 at the drinker was one group on cam1 and cam4 and another
+on cam2 and cam3 - cam3's track had gone over from cow 4 to her at the rail and taken cam2's track of her along into
+cow 4's group, cam1 still on cow 4 four metres off. A group's tracks on two cameras over 3 m apart at once: 4% of
+87585 pair-seconds, some for minutes (267 s apart, 13 near). `link_strayed` takes such a track out only when it
+stands in the way of a join. Every second instead (any track seen whose recent evidence with its group's other
+cameras is under -X leaves, the weakest one a group a second): rec_09_11 82.2 -> 80.2 / 80.3 / 81.5% at 20 / 50 /
+100, rec_first10 (recalibrated) 78.7 at all three. Not kept. The same replay's other checks held: two tracks of
+one camera at once in one group only as `link_overlap_s` hands over (15 pairs, 1-13 s; first10 one of 31 s, the
+newer track itself gone over from cow 12 to 11); no box between two cameras' masks unseen by both (first10's 67
+cow-moments counted by none are all the detector's misses); one name on two groups seen together on one camera
+only where `ONE_NAME_SHARE` keeps it (11 pairs, 3-44% of the later group's life beside the holder).
+
 **A joined track asks its other camera (`link_cross_w` 0.2, `link_cross_confirm` 2).** On 19 Oct three cows
 side by side swapped tracks on cam2 (one walked in front of another and hid her: the hidden cow's track, waiting
 at her place - `still_s` - took the walker's box, an unsure one because a merged box held it) while cam1 saw each
