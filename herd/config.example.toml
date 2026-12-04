@@ -51,8 +51,8 @@ new_cow_similarity = 0.55       # bursts this similar are one cow when grouping 
 new_cow_min_bursts = 20         # a group needs this many bursts to become a new cow
 retire_after_hours = 48         # after a change-over, cows not seen this long have left
 max_cows = 0                    # the herd's size (e.g. 60); at it no new ids are made, unknowns wait
-claim_s = 120                   # a confirmed cow belongs to her track this long: a track seen at the
-claim_steal_margin = 0.08       # same time cannot be her unless its burst is this much surer
+claim_s = 0                     # a confirmed cow held by her track this long: a track seen at the same
+claim_steal_margin = 0.08       # time cannot be her unless surer by this; 0: off (it held wrong ones, GUIDE)
 
 [lameness]
 enabled = false                 # no lameness labels yet: the head exists, its output is not used
@@ -143,3 +143,13 @@ url = "rtsp://user:password@10.0.0.12:554/stream1"
 mask = [[0.05, 0.0], [1.0, 0.0], [1.0, 1.0], [0.05, 1.0]]
 
 # [[cameras]]  cam3, cam4, cam5 the same way
+
+# Zones of the floor where some cameras see the cows well ("high") or badly ("low"), drawn in herd.py studio
+# (tool Priority, on any calibrated camera or the plan) - one zone for every camera, its level set on each. Where a
+# camera is low, its boxes count [mct] link_zone_low (0.25) when cows are joined across cameras and its bursts
+# [identity] name_zone_low (0.25) in naming them; a high one's bursts name_zone_high (2). A camera not named: as
+# anywhere else.
+# [[priority_zones]]
+# name = "feed rail"
+# floor = [[300, -100], [1500, -100], [1500, 200], [300, 200]]   # cm on the floor plan
+# cameras = {cam1 = "low", cam3 = "low", cam2 = "high", cam4 = "high"}

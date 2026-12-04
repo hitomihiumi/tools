@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS seconds_ts ON seconds(ts);
 CREATE INDEX IF NOT EXISTS seconds_track ON seconds(track);
 CREATE TABLE IF NOT EXISTS bursts (cam TEXT, track TEXT, ts REAL, state TEXT, cow TEXT, sim REAL, margin REAL,
                                    p REAL, rumination_p REAL, posture TEXT, activity TEXT, lameness REAL,
-                                   quality REAL, n_frames INTEGER, ruminating INTEGER);
+                                   quality REAL, n_frames INTEGER, ruminating INTEGER, zone_w REAL);
 CREATE INDEX IF NOT EXISTS bursts_ts ON bursts(ts);
 CREATE INDEX IF NOT EXISTS bursts_track ON bursts(track);
 CREATE TABLE IF NOT EXISTS events (ts REAL, kind TEXT, detail TEXT);
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS track_handovers (ts REAL, gid TEXT, from_cam TEXT, to
 """
 
 BURST_COLUMNS = ("cam", "track", "ts", "state", "cow", "sim", "margin", "p", "rumination_p", "posture",
-                 "activity", "lameness", "quality", "n_frames", "ruminating")
+                 "activity", "lameness", "quality", "n_frames", "ruminating", "zone_w")
 
 
 class Store:
@@ -68,6 +68,8 @@ class Store:
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(bursts)")}
         if "ruminating" not in cols:          # a store from before the burst wrote it
             self.db.execute("ALTER TABLE bursts ADD COLUMN ruminating INTEGER")
+        if "zone_w" not in cols:              # a burst's weight in naming ([[priority_zones]]; none: 1)
+            self.db.execute("ALTER TABLE bursts ADD COLUMN zone_w REAL")
         self.db.commit()
         self.lock = threading.Lock()
 
@@ -109,6 +111,12 @@ class Store:
         with self.lock:
             self.db.execute(f"INSERT INTO bursts ({', '.join(BURST_COLUMNS)}) "
                             f"VALUES ({', '.join('?' * len(BURST_COLUMNS))})", row)
+            self.db.commit()
+
+    def set_zone_weights(self, rows):
+        """[(zone_w, cam, track, ts)]: the bursts' weights in naming ([[priority_zones]])."""
+        with self.lock:
+            self.db.executemany("UPDATE bursts SET zone_w = ? WHERE cam = ? AND track = ? AND ts = ?", rows)
             self.db.commit()
 
     def event(self, ts, kind, detail):

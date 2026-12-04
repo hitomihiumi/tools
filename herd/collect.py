@@ -62,7 +62,7 @@ def load(store, cfg):
         rows[tr][int(round(ts))] = (b, None if xy is None else np.asarray(xy, float), p)
         cam_of[tr] = cam
     votes = collections.defaultdict(collections.Counter)
-    for tr, cow, n in store.query("SELECT track, cow, COUNT(*) FROM bursts WHERE state='confirmed' AND cow IS NOT NULL "
+    for tr, cow, n in store.query("SELECT track, cow, SUM(COALESCE(zone_w, 1.0)) FROM bursts WHERE state='confirmed' AND cow IS NOT NULL "
                                   "GROUP BY track, cow"):
         votes[tr][cow] += n
     return rows, cam_of, votes

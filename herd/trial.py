@@ -247,7 +247,7 @@ def score(store_path, cfg, boxes_dir, labels_path, max_dt=0.6, min_iou=0.3, page
         for t in named:                            # who counts each of your cows: none of the cameras?
             if in_zone(t[0], cams[cam], w_, h_, tracking=True):
                 counted_by[(t[1], at)].append(any(iou(t[0], q[0]) >= min_iou for q in pred))
-        view.append({"cam": cam, "ts": f["ts"], "file": file, "w": f.get("w", 1920), "h": f.get("h", 1080),
+        view.append({"cam": cam, "ts": f["ts"], "at": at, "file": file, "w": f.get("w", 1920), "h": f.get("h", 1080),
                      "mine": [[*map(float, b), i, (b, i) in truth] for b, i in named],   # [.., scored: in its mask]
                      "its": [[*map(float, r[2:6]), tm.get(r[0]), r[0], roots.get(r[0], r[0])] for r in rows if r[1] == sec],
                      "hit": match([b for b, _ in named], [p[0] for p in pred], min_iou)})
@@ -341,23 +341,39 @@ def counted_by_none(counted_by, at_once_s=1.5):
 
 
 def unnamed(store, tm):
-    """Why a track has no cow: {track: words} for every track report.track_map left without one."""
+    """Why a track has no cow: {track: words} for every track report.track_map left without one - by its joined
+    group's bursts (what names it): a name taken away beside a group holding it (one name each), sure bursts split
+    (none has half), none sure, none at all."""
+    import report
+    lost = {}
+    report.track_map(store, lost=lost)
+    roots = store.track_roots() if hasattr(store, "track_roots") else {}
     secs = dict(store.query("SELECT track, COUNT(*) FROM seconds GROUP BY track"))
     states, cows = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
     for t, st, cow in store.query("SELECT track, state, cow FROM bursts"):
-        states[t][st] += 1
+        g = roots.get(t, t)
+        states[g][st] += 1
         if st == "confirmed":
-            cows[t][cow] += 1
+            cows[g][cow] += 1
+    grouped = set(roots.values())
     out = {}
     for t, n in secs.items():
         if t in tm:
             continue
-        if cows[t]:
-            out[t] = (f"its sure bursts split between cows ({', '.join(f'{c} {k}' for c, k in cows[t].most_common(3))}) - "
-                      "none has two thirds")
-        elif states[t]:
-            out[t] = (f"{sum(states[t].values())} bursts, none sure enough to name her "
-                      f"({', '.join(f'{k} {v}' for k, v in states[t].items())})")
+        g = roots.get(t, t)
+        whose = "its group's" if g in grouped else "its"
+        if g in lost:
+            cow, h = lost[g]
+            beside = f" (group {h})" if h else ""
+            out[t] = (f"{whose} bursts name {cow} ({', '.join(f'{c} {k:g}' for c, k in cows[g].most_common(3))}), but a "
+                      f"group seen with it on one camera holds {cow}{beside} - one name each, and no other cow its "
+                      "cameras gave it free")
+        elif cows[g]:
+            out[t] = (f"{whose} sure bursts split between cows ({', '.join(f'{c} {k:g}' for c, k in cows[g].most_common(3))})"
+                      " - none has half of a camera's")
+        elif states[g]:
+            out[t] = (f"{sum(states[g].values())} bursts, none sure enough to name her "
+                      f"({', '.join(f'{k} {v}' for k, v in states[g].items())})")
         else:
             out[t] = (f"no burst on this track ({n} s long): a burst comes once a minute, while she is in this "
                       "camera's mask")
@@ -393,7 +409,8 @@ def boxes_page(out, boxes_dir, view, mapping, tz_hours=0, why=None, joined=None)
     the cow the system gave each (right / another cow / not found / no name given) - and any box, or any cow of
     yours, as crops from every camera and moment. The frames are read where they are (boxes/frames/...)."""
     rel = lambda file: os.path.relpath(os.path.join(boxes_dir, file), out).replace(os.sep, "/")
-    frames = [dict(v, src=rel(v["file"])) for v in sorted(view, key=lambda v: (v["ts"], v["cam"]))]
+    # by the moment you labelled (file time): a camera's time_offset_s moves its ts, not which frames go together
+    frames = [dict(v, src=rel(v["file"])) for v in sorted(view, key=lambda v: (v.get("at", v["ts"]), v["cam"]))]
     tracks = {b[5] for v in view for b in v["its"] if not b[4]}
     data = {"frames": frames, "mapping": mapping, "tz": tz_hours, "why": {t: w for t, w in (why or {}).items() if t in tracks},
             "joined": joined or {}}
@@ -797,11 +814,11 @@ h3 { font-size: 13px; color: var(--muted); font-weight: normal; margin: 12px 0 4
 const DATA = __DATA__;
 const F = DATA.frames, MAP = DATA.mapping;
 const CAMS = [...new Set(F.map(f => f.cam))].sort();
-const moments = [];                                  // frames of the cameras within 1.5 s: one moment
+const moments = [];                                  // the cameras' frames labelled within 2.5 s (file time): one moment
 F.forEach((f, i) => {
-  const last = moments[moments.length - 1];
-  if (last && f.ts - last.ts <= 1.5 && !(f.cam in last.at)) last.at[f.cam] = i;
-  else moments.push({ ts: f.ts, at: { [f.cam]: i } });
+  const last = moments[moments.length - 1], t = f.at !== undefined ? f.at : f.ts;
+  if (last && t - last.t0 <= 2.5 && !(f.cam in last.at)) last.at[f.cam] = i;
+  else moments.push({ ts: f.ts, t0: t, at: { [f.cam]: i } });
 });
 const hitOf = f => { const m = {}, t = {}; f.hit.forEach(([i, j]) => { m[i] = j; t[j] = i; }); return [m, t]; };
 function status(f, k) {                              // your box k of frame f
@@ -886,7 +903,7 @@ function boxEl(f, fi, b, kind, k, st) {
 }
 function render() {
   const mo = moments[m];
-  document.getElementById("when").textContent = mo ? `${clock(mo.ts)}  (${list().indexOf(m) + 1}/${list().length})` : "";
+  document.getElementById("when").textContent = mo ? `${clock(mo.t0)}  (${list().indexOf(m) + 1}/${list().length})` : "";
   const cams = CAMS.filter(c => shown.has(c));
   const grid = document.getElementById("grid");
   grid.style.setProperty("--cols", cams.length > 2 ? 2 : cams.length);
@@ -1089,13 +1106,14 @@ def relink(cfg, out):
     """--relink: the second pass's store copied to OUT/relink/ (and its gallery), its cross-camera joins, evidence,
     the night's merges and the questions to a person cleared, and each second of it played again through
     mct.TrackletLinker with this config - each camera's tracks as the trial made them, only the joining anew
-    (new floor_points, link_* settings, clocks). Then the night's merge by place. -> the new store's path."""
+    (new floor_points, link_* settings, clocks, [[priority_zones]] - the bursts weighed by them too). Then the
+    night's merge by place. -> the new store's path."""
     import contextlib
     import io
     import sqlite3
     import gallery as gallery_mod
     from mct import TrackletLinker
-    from pipeline import merge_by_place
+    from pipeline import fill_zone_weights, merge_by_place
     from store import Store
     src = os.path.join(out, "pass2", "herd.sqlite")
     if not os.path.exists(src):
@@ -1114,6 +1132,9 @@ def relink(cfg, out):
     store.execute("DELETE FROM events WHERE kind IN ('merged-by-place', 'clocks', 'merge-reviews')")
     cfg = copy.deepcopy(cfg)
     cfg["mct"].update(enabled=True, mode="link")
+    low, high = fill_zone_weights(store, cfg)             # the bursts' weights in naming by this config's zones
+    if cfg.get("priority_zones"):
+        print(f"[relink] priority zones: {low} bursts weighed low, {high} high", flush=True)
     cams = {c["id"] for c in cfg["cameras"]}
     per = collections.defaultdict(lambda: collections.defaultdict(list))
     for cam, track, ts, x1, y1, x2, y2, pl in store.query("SELECT cam, track, ts, x1, y1, x2, y2, p_lying FROM seconds "

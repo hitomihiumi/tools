@@ -63,7 +63,7 @@ DEFAULTS = {
                  "merge_similarity": 0.68, "merge_max_conflict_rate": 0.005,
                  # a cow's claim by a track holds this long; a track seen at the same time
                  # elsewhere takes it only with a clearly better burst
-                 "claim_s": 120.0, "claim_steal_margin": 0.08,
+                 "claim_s": 0.0, "claim_steal_margin": 0.08,
                  # two tracks of one camera are two cows once seen together this many seconds with
                  # boxes overlapping less than cannot_link_max_iou (mct.CoSeen)
                  "cannot_link_min_s": 5, "cannot_link_max_iou": 0.3,
@@ -74,6 +74,10 @@ DEFAULTS = {
                  # the 09 Nov barn (4 corner cameras, place joins ~half of them two neighbours) it mixed cows
                  # (second half IDF1 60 -> 51)
                  "enroll_joined": False,
+                 # [[priority_zones]]: a confirmed burst of a camera "low" in the zone where the cow stood counts this
+                 # much in naming her joined group (report.track_map), "high" this much, no zone 1 - the cameras that
+                 # see the cows there well name them
+                 "name_zone_low": 0.25, "name_zone_high": 2.0,
                  # a confirmed burst's crop kept as the cow's face per camera, one each face_every_s, the last
                  # face_keep (gallery/faces/): what a person compares in herd.py merges page
                  "face_every_s": 600.0, "face_keep": 6},
@@ -157,6 +161,28 @@ DEFAULTS = {
             # floor, e.g. 30); pairs compared by Mahalanobis distance. link_learn_spread: per link_offset_cell the
             # joined pairs' own spread and shift, once link_offset_min of them
             "link_px": 0.0, "link_px_sigma": 0.0, "link_learn_spread": False,
+            # link_height_sigma > 0 (cm, llr; a proj_mat camera): a box's point is put on the floor at an assumed
+            # height (body_height_*), and the cow's real one is off by about this much - which a camera looking
+            # at her from far and low turns into ctg(angle) times as much floor along its view (the barn's corner
+            # cameras: 10 cm of height ~ 56 cm of floor). Each point gets that ellipse (plus link_sigma's, as
+            # link_px); pairs compared by Mahalanobis distance. link_edge_weight < 1 (llr): a second's evidence
+            # of a box cut by the frame's edge (edge_margin) counts this much - its centre is not the cow's
+            "link_height_sigma": 0.0, "link_edge_weight": 1.0,
+            # link_points (proj_mat cameras): where on a box her floor point is taken from, by kind of box -
+            # "hidden" (a nearer cow's box over her lower part), "cut_side", "cut_bottom" (the frame's edge,
+            # edge_margin) - as [edge, height lying, height standing], edge "centre" or "top" (the back's line):
+            # a box whose lower part is not hers has its centre off hers, the top is still her back. {}: the box
+            # centre at body_height_* for every box. The barn (relink 09 Nov): {hidden = ["centre", 90, 90],
+            # cut_side = ["top", 80, 160], cut_bottom = ["top", 180, 180]}
+            "link_points": {},
+            # link_group_veto > 0 (llr): a pair of tracks weighed with the other cameras of their two groups - the
+            # recent evidence between those tracks: under -link_group_veto the pair is not joined (a third camera saw
+            # the two cows apart). Off: +1.9 IDF1 on one relink, nothing on two others (GUIDE)
+            "link_group_veto": 0.0,
+            # [[priority_zones]] (herd.py studio, tool Priority): in a zone where a camera is "low", its boxes' evidence
+            # with the other cameras' counts this much (a camera that sees the cows there badly - the feed rail from
+            # behind the heads); "high" and no zone count in full
+            "link_zone_low": 0.25,
             # with link_rule "llr", nightly: one cow under two names (each camera's gallery naming her side) made
             # one when the evidence of all their tracks together reaches cow_merge_llr, cow_merge_margin ahead of
             # every rival (pipeline.merge_by_place, mct.cow_merges; 0: off)
@@ -230,6 +256,10 @@ DEFAULTS = {
             # A camera's own [[cameras]] time_offset_s (s, default 0) moves its frames by it
             "lag_window_s": 20.0, "lag_max_s": 3.0},
     "cameras": [],
+    # zones of the floor (the plan's units, cm) where some cameras are trusted more ("high") or less ("low") than
+    # elsewhere: [[priority_zones]] name = "feed rail", floor = [[x, y], ...], cameras = {cam1 = "low", cam2 = "high"}
+    # (herd.py studio draws them); a camera not named is as anywhere else. PriorityZones reads them
+    "priority_zones": [],
 }
 
 
@@ -416,7 +446,9 @@ def floor_mapper(cam, mct):
     floor_at = "centre", to the box's centre (herd.py crosscam: two cameras facing each other see a cow's
     two sides, whose bottoms lie apart; their centres agree better).
     A proj_mat with `distortion` (herd.py's corner-camera fit) maps onto the straightened frame: the box centre
-    is straightened first (undistort, the frame's `aspect`), as floor_points' are."""
+    is straightened first (undistort, the frame's `aspect`), as floor_points' are.
+    proj_mat only: f(box, p_lying, edge="top", heights=(lying, standing)) takes the box's top edge (the back's
+    line, seen when her lower part is hidden or cut) back to the plane at those heights instead (mct link_points)."""
     import numpy as np
     if cam.get("proj_mat"):
         P = np.asarray(cam["proj_mat"], float).reshape(3, 4)
@@ -425,10 +457,11 @@ def floor_mapper(cam, mct):
         k, ar = cam.get("distortion") or 0.0, cam.get("aspect") or 16 / 9
         und = (lambda u, v: undistort(u, v, k, ar)) if k else (lambda u, v: (u, v))
 
-        def f(box, p_lying=0.5):
-            z = p_lying * lo + (1 - p_lying) * hi
+        def f(box, p_lying=0.5, edge="centre", heights=None):
+            zl, zs = heights or (lo, hi)
+            z = p_lying * zl + (1 - p_lying) * zs
             H = np.stack([P[:, 0], P[:, 1], P[:, 2] * z + P[:, 3]], 1)
-            u, v = und((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+            u, v = und((box[0] + box[2]) / 2, box[1] if edge == "top" else (box[1] + box[3]) / 2)
             q = np.linalg.solve(H, [u * w, v * h, 1.0])
             return (float(q[0] / q[2]), float(q[1] / q[2]))
         return f
@@ -439,11 +472,61 @@ def floor_mapper(cam, mct):
         Hinv = homography([und(u, v) for u, v, _, _ in pts], [(x, y) for _, _, x, y in pts])
         at = 1.0 if cam.get("floor_at", "bottom") == "bottom" else 0.5      # how far down the box
 
-        def g(box, p_lying=0.5):
+        def g(box, p_lying=0.5, edge=None, heights=None):        # one floor plane: no heights, no edges
             q = Hinv @ np.array([*und((box[0] + box[2]) / 2, box[1] + at * (box[3] - box[1])), 1.0])
             return (float(q[0] / q[2]), float(q[1] / q[2]))
         return g
     return None
+
+
+LEVELS = ("low", "high")
+
+
+class PriorityZones:
+    """[[priority_zones]]: polygons of the floor (the plan's units) with a level per camera, "low" or "high" (a camera
+    not named: none). level(cam, xy) -> "low" / "high" / None where a cow stands at xy - "low" when any zone there
+    puts the camera low, else "high" when any puts it high. box_level(cam, box, p_lying) takes the box to the floor
+    with the camera's floor_mapper (None for a camera without one, or off every zone)."""
+
+    def __init__(self, cfg):
+        self.zones = []
+        for z in cfg.get("priority_zones") or []:
+            poly = [(float(p[0]), float(p[1])) for p in z.get("floor") or []]
+            cams = {str(c): str(v) for c, v in (z.get("cameras") or {}).items() if v in LEVELS}
+            if len(poly) >= 3 and cams:
+                self.zones.append((str(z.get("name") or ""), poly, cams))
+        self.mappers = {}
+        if self.zones:
+            self.mappers = {c["id"]: floor_mapper(c, cfg["mct"]) for c in cfg.get("cameras", [])}
+
+    def __bool__(self):
+        return bool(self.zones)
+
+    def level(self, cam, xy):
+        if xy is None:
+            return None
+        got = {cams[cam] for _, poly, cams in self.zones if cam in cams and _inside(xy[0], xy[1], poly)}
+        return "low" if "low" in got else "high" if "high" in got else None
+
+    def box_level(self, cam, box, p_lying=0.5):
+        f = self.mappers.get(cam)
+        if f is None:
+            return None
+        try:
+            return self.level(cam, f(box, 0.5 if p_lying is None else p_lying))
+        except (ValueError, ZeroDivisionError, ArithmeticError):     # a box the plane cannot take to the floor
+            return None
+
+
+def _inside(x, y, poly):
+    """(x, y) inside the polygon [(x, y), ...] (even-odd)."""
+    ins, j = False, len(poly) - 1
+    for i in range(len(poly)):
+        (x1, y1), (x2, y2) = poly[i], poly[j]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12) + x1:
+            ins = not ins
+        j = i
+    return ins
 
 
 def undistort(u, v, k, aspect=16 / 9):

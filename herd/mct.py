@@ -40,7 +40,7 @@ import time
 
 import numpy as np
 
-from common import BoxKalman, floor_mapper, in_mask, in_polygon, iou, same_place
+from common import BoxKalman, PriorityZones, floor_mapper, in_mask, in_polygon, iou, same_place
 
 NEG = -1e9
 
@@ -1051,7 +1051,25 @@ class TrackletLinker:
         # own spread (and median shift) once there are link_offset_min of them
         self.px_rel = m.get("link_px_sigma", 0.0)             # of the box's own size
         self.px_abs = m.get("link_px", 0.0)                   # px of a 1920 x 1080 frame, whatever the box
-        self.px = self.px_rel > 0 or self.px_abs > 0          # each point its own covariance
+        # link_height_sigma: the cow's true height off the assumed one by this much (cm) - along the camera's view
+        # that is ctg(angle) times as much floor (the floor point at both heights gives the direction and the rate)
+        self.height_sigma = m.get("link_height_sigma", 0.0)
+        self.height_span = max(m.get("body_height_standing", 90.0) - m.get("body_height_lying", 55.0), 1e-6)
+        self.px = self.px_rel > 0 or self.px_abs > 0 or self.height_sigma > 0   # each point its own covariance
+        # link_edge_weight: a box cut by the frame's edge (edge_margin) - its centre is not the cow's - gives its
+        # second's evidence this weight
+        self.edge_margin = m.get("edge_margin", 0.01)
+        self.edge_weight = m.get("link_edge_weight", 1.0)
+        # link_points: by kind of box (hidden by a nearer cow, cut at the side or the bottom) the edge and heights
+        # her floor point is taken from (proj_mat cameras; the others' mappers ignore them)
+        self.link_points = {k: (str(v[0]), (float(v[1]), float(v[2])))
+                            for k, v in (m.get("link_points") or {}).items() if v}
+        # link_group_veto (llr): a pair weighed with its groups' other cameras - their tracks' recent evidence with
+        # the other group: under -link_group_veto no join (a third camera saw the two cows apart)
+        self.group_veto = m.get("link_group_veto", 0.0)
+        # [[priority_zones]]: a camera "low" where the cow stands - its boxes' evidence counts link_zone_low
+        self.pzones = PriorityZones(cfg)
+        self.zone_low = m.get("link_zone_low", 0.25)
         self.learn_spread = bool(m.get("link_learn_spread", False))
         self.spreads = collections.defaultdict(lambda: collections.deque(maxlen=400))   # (ca, cb, cell) -> [b - a]
         self.ev = collections.defaultdict(dict)                # track -> {other camera's track: summed log-likelihood}
@@ -1241,6 +1259,25 @@ class TrackletLinker:
                         return None
         return out
 
+    def _cross(self, a, b, ts):
+        """The recent evidence (faded to ts) between a's group and b's beyond the pair itself: every two of their
+        tracks on two other cameras seen together lately - what the third and fourth cameras say of a = b."""
+        ra, rb = self.root(a), self.root(b)
+        if ra == rb:
+            return 0.0
+        ga = (self.members.get(ra) or {ra}) | {ra}
+        gb = (self.members.get(rb) or {rb}) | {rb}
+        s = 0.0
+        for m in ga:
+            cm = self.life.get(m, ("",))[0]
+            for n in gb:
+                if (m, n) == (a, b) or cm == self.life.get(n, ("",))[0]:
+                    continue
+                r = self.recent.get(self._key(m, n))
+                if r is not None:
+                    s += r[0] * np.exp(-(ts - r[1]) / self.window)
+        return s
+
     def _union(self, a, b, ts):
         ra, rb = self.root(a), self.root(b)
         if ra == rb:
@@ -1424,11 +1461,58 @@ class TrackletLinker:
         f = self.floor.get(cam)
         if f is None:
             return None
-        out = [(f(d["box"], 1.0), f(d["box"], 0.0), d.get("p_lying", 0.5)) for d in ds]
+        if self.link_points:
+            how = [self.link_points.get(self._kind(d["box"], ds)) for d in ds]
+            out = [(f(d["box"], 1.0), f(d["box"], 0.0), d.get("p_lying", 0.5)) if h is None else
+                   (f(d["box"], 1.0, edge=h[0], heights=h[1]), f(d["box"], 0.0, edge=h[0], heights=h[1]),
+                    d.get("p_lying", 0.5)) for d, h in zip(ds, how)]
+        else:
+            out = [(f(d["box"], 1.0), f(d["box"], 0.0), d.get("p_lying", 0.5)) for d in ds]
         if self.px:
             fm = self.floor_model.get(cam) or f
-            out = [p + (self._cov(fm, d["box"], p[2]),) for p, d in zip(out, ds)]
+            out = [p + (self._cov(fm, d["box"], p[2]) + self._height_cov(p),) for p, d in zip(out, ds)]
         return out
+
+    def _height_cov(self, p):
+        """link_height_sigma's ellipse of a point (lying, standing, ...): the floor moves by (lying - standing) over the
+        heights' span, link_height_sigma cm of height that much along the camera's view (none without a proj_mat:
+        floor_points put both heights on one point)."""
+        if not self.height_sigma:
+            return np.zeros((2, 2))
+        g = (np.asarray(p[0], float) - np.asarray(p[1], float)) / self.height_span
+        return self.height_sigma ** 2 * np.outer(g, g)
+
+    def _kind(self, b, ds):
+        """A box among its camera's boxes of this second: "cut_bottom" / "cut_side" (the frame's edge within
+        edge_margin), "hidden" (a nearer cow's box - lower in the picture - over her lower part, across at least
+        30% of her width), else "clean"."""
+        e = self.edge_margin
+        if b[3] > 1 - e:
+            return "cut_bottom"
+        if b[0] < e or b[2] > 1 - e:
+            return "cut_side"
+        for d in ds:
+            o = d["box"]
+            if o is b:
+                continue
+            if min(b[2], o[2]) - max(b[0], o[0]) > 0.3 * (b[2] - b[0]) and o[1] < b[3] < o[3]:
+                return "hidden"
+        return "clean"
+
+    def _zone_w(self, cam, pts):
+        """Each point's weight in a second's evidence: link_zone_low where a priority zone puts its camera "low"."""
+        w = np.ones(len(pts))
+        for k, p in enumerate(pts):
+            if self.pzones.level(cam, self._at(p)) == "low":
+                w[k] = self.zone_low
+                self.stats["link_zone_low"] += 1
+        return w
+
+    def _cut(self, ds):
+        """Each box's weight in a second's evidence: link_edge_weight when the frame's edge cuts it, else 1."""
+        e = self.edge_margin
+        return np.array([self.edge_weight if min(d["box"][0], d["box"][1], 1 - d["box"][2], 1 - d["box"][3]) < e
+                         else 1.0 for d in ds])
 
     def _cov(self, f, box, p_lying, eps=1e-3):
         """The floor covariance of a box's point: its pixel spread - link_px pixels of a 1920 x 1080 frame (as in the
@@ -1557,6 +1641,10 @@ class TrackletLinker:
         if look is not None:
             D = D + self.look_cm * look
         L = self._llr_cov(ca, cb, A, B, look) if self.px else self._llr(D)
+        if self.edge_weight != 1.0:
+            L = L * self._cut(per_cam[ca])[:, None] * self._cut(per_cam[cb])[None, :]
+        if self.pzones:
+            L = L * self._zone_w(ca, A)[:, None] * self._zone_w(cb, B)[None, :]
         ga, gb = ids[ca], ids[cb]
         bx, by = D.argmin(1), D.argmin(0)
         for x, y in enumerate(bx):
@@ -1588,6 +1676,13 @@ class TrackletLinker:
         if not cand:
             return
         W = np.array([[self.recent[self._key(a, b)][0] for b in gb] for a in ga])
+        if self.group_veto:
+            # the other cameras of the two groups: their tracks' recent evidence with the other group's - a third
+            # camera that saw a's cow and b's apart vetoes the pair
+            for x, y in cand:
+                if self._cross(ga[x], gb[y], ts) < -self.group_veto:
+                    W[x, y] = NEG
+                    self.stats["link_group_veto"] += 1
         W[W < self.llr_join] = NEG
         best = assign(W)
         total, chosen = sum(W[r, c] for r, c in best), set(best)

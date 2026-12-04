@@ -59,26 +59,33 @@ def day_expr(cfg):
     return f"date(ts + {off}, 'unixepoch')"
 
 
-def track_map(store, min_share=2 / 3, joins=True):
-    """track -> cow from its confirmed bursts; tracks without a clear majority are left out.
+def track_map(store, min_share=0.5, joins=True, lost=None):
+    """track -> cow from its confirmed bursts; tracks without a majority are left out.
+
+    min_share 0.5: half of a camera's bursts name her (a tie: the first cow by name) - an unnamed track is all
+    missed, a named one right more often than a third of the time is worth its name (eight replays of the barn's
+    recording: +1.75 IDF1 on average over 2/3, worst -0.5; GUIDE). The night compares at 2/3 (pipeline).
 
     joins (store.track_links, mct): tracks joined into one cow are named together - by each camera whose bursts in
     the group have a clear majority (min_share) of their own, a camera unsure left out (the barn's cow 10: cam1 4
     to 3, cam2 2 to 0 - unnamed for the whole recording while any camera unsure undid the group); none sure, all
     the group's bursts together. When two cameras' majorities name her differently (the same cow under each
     camera's name for her side: the join is the evidence), the group takes the name with more bursts - the night
-    makes the two names one (pipeline.merge_by_place). joins=False: each track by its own
-    bursts alone (what the night compares)."""
+    makes the two names one (pipeline.merge_by_place). Two groups seen together on one camera never take one name
+    (_one_name_each: the most bursts first, the other its next name or none). joins=False: each track by its own
+    bursts alone (what the night compares). lost {}: filled with {group: (the cow _one_name_each took from it, the group
+    beside it that holds her)}. A burst counts its zone_w ([[priority_zones]]: a camera "low" where the
+    cow stood less, "high" more; none 1)."""
     aliases = store.aliases() if hasattr(store, "aliases") else {}   # a merged profile counts as its cow
     named = store.track_names() if joins and hasattr(store, "track_names") else {}
     if named:                                    # collect.py named every group of the stretch at once: its names
         return {t: aliases.get(c, c) for t, c in named.items()}
     roots = (store.track_roots() if hasattr(store, "track_roots") else {}) if joins else {}
     votes = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))   # group -> cam -> cow
-    for track, cam, cow, n in store.query("SELECT track, cam, cow, COUNT(*) FROM bursts WHERE state='confirmed' "
-                                          "GROUP BY track, cam, cow"):
+    for track, cam, cow, n in store.query("SELECT track, cam, cow, SUM(COALESCE(zone_w, 1.0)) FROM bursts "
+                                          "WHERE state='confirmed' GROUP BY track, cam, cow"):
         votes[roots.get(track, track)][cam][aliases.get(cow, cow)] += n
-    out, options = {}, {}
+    out, options, totals = {}, {}, {}
     for group, per_cam in votes.items():
         tops = {}
         for cam, v in per_cam.items():
@@ -88,6 +95,7 @@ def track_map(store, min_share=2 / 3, joins=True):
         total = collections.Counter()
         for v in per_cam.values():
             total.update(v)
+        totals[group] = total
         if tops:
             ranked = sorted(set(tops.values()), key=lambda c: (total[c], c), reverse=True)   # ties: as before
             out[group] = ranked[0]
@@ -97,63 +105,77 @@ def track_map(store, min_share=2 / 3, joins=True):
             cow, n = total.most_common(1)[0]
             if n >= min_share * sum(total.values()):
                 out[group] = cow
-    if joins and options:
-        _one_name_each(store, roots, aliases, out, options)
+    if joins and len(out) > 1:
+        _one_name_each(store, roots, aliases, out, options, totals, lost)
     for track, root in roots.items():                          # every joined track is its root's cow
         if root in out:
             out[track] = out[root]
     return out
 
 
-def _one_name_each(store, roots, aliases, out, options):
-    """Two groups with tracks of one camera alive at once are two cows: one name each where they can. Two such
-    groups each named A by one camera and B by the other, the other way round (the gallery named them while their
-    joins were crossed, the joins since put right: the barn's cows 25 and 35 of 19 Oct, both -07) take one each,
-    the way most of their bursts say. Any other two that took one name (the barn's cows 6 and 8 of 23 Oct, cam1's
-    gallery naming 8 as cam2's named 6: both -01, 975 s): the one whose own other name (its cameras named it
-    differently: options, most bursts first) costs it least to take, takes it - if no group beside it has it.
-    The tracks' lives from their bursts."""
+ONE_NAME_OVERLAP_S = 5        # two groups' tracks on one camera this many seconds at once: two cows (collect.name)
+ONE_NAME_SHARE = 0.6          # ... a group gives up its own name only beside its holder this share of its life (GUIDE)
+ONE_NAME_MARGIN = 0           # ... and only for a name its cameras gave by more bursts than this over their next (GUIDE)
+
+
+def _one_name_each(store, roots, aliases, out, options, total, lost=None):
+    """Two groups with tracks of one camera alive at once are two cows: not one name. Each group's names to choose
+    from: the one it was given, then the others its sure cameras named it (options); the (group, name) with the most
+    bursts first (collect.name's rule). A group beside one that took its name first: another of its names only if no
+    group beside it has that one; its own name kept unless it spent ONE_NAME_SHARE of its life beside the holder (a
+    track switched to a neighbour's cow for its last minutes was hers before) - a group left with none goes unnamed
+    (a box with no name is missed; with another cow's, wrong as well).
+
+    The barn's 09 Nov (v2 trial): 36 pairs of groups seen together under one name, 37% of the named boxes sharing
+    their name with another box of their frame - one cam4 group named -10 by one burst of two on a camera it was
+    joined to for 3 minutes, beside the group 20 bursts named -10; cam1's 8, its own bursts 3 to 3, -11 from the
+    cameras joined to it, beside the cow all four cameras named -11. IDF1 66.0 -> 75.1%; the eight replays of that
+    recording +0.4 to +3.7 (+1.85 on average). Never a name beside its holder (share 0): +9.6 there, -1.3 on average
+    on the replays (to -4.3: the switched tracks' right minutes gone); 0.45 +2.1 (worst -1.1), 0.75 +0.75, 0.9 +0.3.
+    The lives: the tracks' seconds (store.seconds), their bursts where a track has none."""
     life = collections.defaultdict(list)                       # group -> [(cam, first, last)]
-    for track, cam, first, last in store.query("SELECT track, cam, MIN(ts), MAX(ts) FROM bursts GROUP BY track, cam"):
+    have = set()
+    for track, cam, first, last in store.query("SELECT track, cam, MIN(ts), MAX(ts) FROM seconds GROUP BY track, cam"):
         life[roots.get(track, track)].append((cam, first, last))
-    clash = lambda g, h: any(c1 == c2 and f1 <= l2 and f2 <= l1 for c1, f1, l1 in life[g] for c2, f2, l2 in life[h])
-    pairs = collections.defaultdict(list)                      # the two names -> groups named so
-    for g, opts in options.items():
-        if len(opts) == 2:
-            pairs[frozenset(c for c, _ in opts)].append(g)
-    for names, groups in pairs.items():
-        if len(groups) != 2 or not clash(*groups) or any(out.get(h) in names for h in out
-                                                           if h not in groups and any(clash(h, g) for g in groups)):
-            continue
-        g, h = groups
-        a, b = sorted(names)
-        v = lambda grp, c: dict(options[grp]).get(c, 0)
-        if v(g, a) + v(h, b) >= v(g, b) + v(h, a):
-            out[g], out[h] = a, b
-        else:
-            out[g], out[h] = b, a
-    # any two groups alive at once on one camera that took one name: the one with another name of its own (its
-    # cameras named it differently) whose move costs it least takes that other name, if no group beside it has it
-    by_name = collections.defaultdict(list)
+        have.add(track)
+    for track, cam, first, last in store.query("SELECT track, cam, MIN(ts), MAX(ts) FROM bursts GROUP BY track, cam"):
+        if track not in have:
+            life[roots.get(track, track)].append((cam, first, last))
+    need = ONE_NAME_OVERLAP_S if have else 0                   # bursts alone: any overlap
+
+    def ovl(g, h):
+        return sum(max(0.0, min(l1, l2) - max(f1, f2)) for c1, f1, l1 in life[g] for c2, f2, l2 in life[h] if c1 == c2)
+
+    def clash(g, h):
+        return any(c1 == c2 and min(l1, l2) - max(f1, f2) >= need for c1, f1, l1 in life[g] for c2, f2, l2 in life[h])
+    span = {g: max(1.0, sum(l - f for _, f, l in v)) for g, v in life.items()}
+
+    def beaten(g, h, cow, first, sure):
+        """g may not take cow beside h, who took it first: its other names never; its own one only where most of its
+        life (ONE_NAME_SHARE) is beside h - a track that went over to a neighbour's cow for its last minutes was hers
+        before, and keeps her name; not sure (its cameras tied that name with another: ONE_NAME_MARGIN) - never."""
+        if not clash(g, h):
+            return False
+        return not (first and sure) or ovl(g, h) >= ONE_NAME_SHARE * span.get(g, 1.0)
+    cand = []
     for g, cow in out.items():
-        by_name[cow].append(g)
-    for cow, groups in list(by_name.items()):
-        rivals = [g for g in groups if any(h != g and clash(g, h) for h in groups)]
-        if len(rivals) < 2:
+        names = [cow] + [c for c, _ in options.get(g, []) if c != cow]
+        n = {c: total[g].get(c, 0) for c in names}
+        for i, c in enumerate(names):                          # a tie: the group that loses more without it first
+            regret = n[c] - max((v for o, v in n.items() if o != c), default=0)
+            cand.append((n[c], regret, i == 0, g, c))
+    cand.sort(key=lambda x: (-x[0], -x[1], not x[2], x[3], x[4]))
+    got, holders = {}, collections.defaultdict(list)
+    for _, regret, first, g, cow in cand:
+        sure = regret > ONE_NAME_MARGIN                        # its cameras' names tied: no leniency (GUIDE)
+        if g in got or any(beaten(g, h, cow, first, sure) for h in holders[cow]):
             continue
-        free = lambda g: [(c, n) for c, n in options.get(g, []) if c != cow
-                          and not any(clash(g, h) for h in by_name.get(c, []) if h != g)]
-        movers = [g for g in rivals if free(g)]
-        if not movers:
-            continue
-        v = lambda g: dict(options.get(g, [])).get(cow, 0)
-        stay = max(rivals, key=lambda g: (v(g) - (free(g)[0][1] if free(g) else 0), g))
-        for g in movers:
-            if g != stay and any(clash(g, h) for h in by_name[cow] if h != g):
-                nxt = free(g)[0][0]
-                by_name[cow].remove(g)
-                by_name[nxt].append(g)
-                out[g] = nxt
+        got[g] = cow
+        holders[cow].append(g)
+    if lost is not None:                                       # the names it took away, and who holds them
+        lost.update({g: (cow, next((h for h in holders[cow] if clash(g, h)), None)) for g, cow in out.items() if g not in got})
+    out.clear()
+    out.update(got)
 
 
 def daily(store, cfg, since=None, until=None):

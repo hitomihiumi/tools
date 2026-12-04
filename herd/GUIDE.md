@@ -314,8 +314,8 @@ What holds even without `[mct]`:
   and the chains of one burst, are written to `cannot_link` (`mct.CoSeen`). One second
   was not enough: two boxes on one cow made 3–5% of the pairs wrong on MmCows. A burst's cows are matched to the
   gallery together (best assignment, no cow twice), and a cow confirmed on one track
-  is held by it for `claim_s` (120 s): another track seen at the same time gets her
-  only with a burst surer by `claim_steal_margin` (0.08), else the next cow
+  can be held by it for `claim_s` (off: 0; it held the wrong ones too, see below): another track seen at the
+  same time gets her only with a burst surer by `claim_steal_margin` (0.08), else the next cow
   (`claim-kept` events). With `[mct]` the joins count too: a track joined to one seen
   together with the cow's track on another camera is another cow.
 - **new cows** are grouped by average linkage of whole tracks, never joining two
@@ -485,6 +485,280 @@ per-point spread changes little. On the barn's trial (cam1-cam2 replayed, `link_
 `link_px = 8`): 6 of the 23 labelled cows seen by both under one name, against 4 with `llr` alone -
 too few to tell. It stays off; a better calibration of cam1-cam2 is worth more.
 
+**Where the metre between one cow's two points comes from (`link_edge_weight`, `link_height_sigma`).** The
+barn's corner cameras (`proj_mat`, 09 Nov, the 11 723 pairs of one labelled cow on two cameras at one moment):
+the two cameras' rays through her box centres pass within 15 cm of each other (median, 90th percentile 45 cm) -
+the calibration holds - yet her two floor points lie 70 cm apart (90th: 251), 55 cm along the farther camera's
+view against 27 across it. Each point is the ray met at an assumed height (55 / 90 cm), and a camera 4 m up seeing
+a cow 16 m away sees her ~10 degrees below its horizon: 10 cm of height is ~56 cm of floor along its view. The long
+tail is the boxes: cut by the frame's edge (23% of the pairs) median 101 cm, 90th 369; partly behind a nearer cow
+72 / 248; whole and clear 60 / 114 - 82% of the pairs over a metre have a cut or hidden box.
+`link_edge_weight` (llr; 1 = off) gives a second's evidence of a box within `edge_margin` of the frame's edge that
+weight. `link_height_sigma` (cm, llr, a `proj_mat` camera; 0 = off) gives each point an ellipse along its camera's
+view, that much height through the floor's rate per cm of height (the point at both heights), as `link_px` does
+for pixels. `trial --relink` on the 09 Nov barn (barn_rec.toml, labels_09_11_fixed): IDF1 50.3% as it was;
+`link_edge_weight` 0 / 0.1 / 0.2: 54.3 / **55.8** / 53.3% (`edge_margin` 0.02: 52.1); `link_height_sigma` 20: 48.7%
+(a cow on both cameras at once on one track 60 -> 67%, but neighbours joined), with `link_sigma = 30` 50.9%, with
+`link_edge_weight = 0` 53.4-54.3%. The height's ellipse stays off.
+
+**A hidden or cut cow's point from what of her box is hers (`link_points`, proj_mat cameras).** A box whose lower
+part is a nearer cow's (another box lower in the picture over it, across 30% of its width) or that the frame's
+edge cuts has its centre off the cow's; its top edge is still her back. `link_points` names, per kind of box
+(`hidden`, `cut_side`, `cut_bottom`), the edge (`centre` / `top`) and the heights (lying, standing) her point is
+taken from; a whole box keeps its centre at `body_height_*`. Fitted on half the 09 Nov moments and checked on the
+other half, then both cameras by the same rule: a labelled cow's partner the other camera's nearest 71.4% ->
+78.0% (cut at the side 50.5 -> 71.8%, hidden 63.0 -> 69.4%), her two points 70 / 251 -> 65 / 188 cm (median /
+90th); the top edge for the hidden too: 76.3%, 63 / 156 cm. `trial --relink` (barn_rec.toml, labels_09_11_fixed):
+IDF1 50.3% as it was, `link_edge_weight = 0.1` alone 55.8%, `link_points = {hidden = ["centre", 90, 90],
+cut_side = ["top", 80, 160], cut_bottom = ["top", 180, 180]}` **58.0%** (with `link_edge_weight` 0.1 / 0.5:
+56.6 / 55.1%; the hidden by their top: 53.0-53.5%). The barn sets that `link_points`, its cut boxes weighed in
+full. Checked on the config the barn's trials play (barn_rec_plan.toml, its own calibration and clocks, `trial
+--relink --overlap`) and on a second trial of the same recording (its tracks a little other): IDF1 53.1 -> 56.2% and
+54.3 -> 59.5%; a third trial played with it live (the image rebuilt): 51.3 -> 51.0%. The three trials' own tracks
+moved IDF1 by 3-8 points, more than most settings: the first two (the image of 23 Nov) had the same boxes and the same
+first pass, and parted at 670-840 s of the second; the third (the image rebuilt 26 Nov) has other boxes from its first
+second (the 4th decimal: the libraries). On the rebuilt image the second pass played three times (two with the
+tracker's every input logged, one live with its own gallery) is the same to the last box over all 1776 s: a trial
+there is one sample of its config, and a relink of it says what a setting does. One recording of 30 min, the heights fitted on it: check on another.
+
+A relink reproduces its trial only with the trial's own config and flags: `--relink --overlap --config` the one the
+trial played (the barn's: barn_rec_plan.toml), then its evidence is the live one's to the last digit and IDF1 within
+0.3. And `docker compose run` plays the code built into the image (`docker compose build` after a change): a setting
+the image's code does not know is ignored without a word.
+
+**A cow's own height: tried, not kept.** Where one cow's two rays through whole boxes meet: 74 cm (median; 10th-90th
+48-91), within one cow over a minute 6 cm apart, cow to cow 10 cm - so her own height (a joined cow's, the median of
+her last 2-10 minutes) changes little: offline, the labels as perfect tracks, the partner nearest 78.0 -> 79.8%,
+and `body_height_*` 70 / 85 instead of 55 / 90 as much (79.3%) with no code. `trial --relink` (barn_rec.toml with
+the `link_points` above, 58.0%): the cow's height over 120 / 300 / 600 s 53.5 / 53.6 / 56.3%, heights 70 / 85
+55.8%, both 51.2% - more of a cow on both cameras on one track (59 -> 63-65%), more neighbours joined. Not in the
+code; 55 / 90 stay.
+
+**A third camera that saw the two cows apart (`link_group_veto`, llr): tried, not kept.** Pairs of cameras are joined one pair at a
+time; where four cameras see one floor (the barn's drinker), a's group and b's may already hold tracks of the other
+two cameras. `link_group_veto` sums the recent evidence (faded with `link_window_s`) between every two tracks of the
+two groups on two other cameras, the pair itself left out: under -`link_group_veto` the pair is not joined. Offline
+(labels as tracks, one second at a time) the third and fourth cameras as a check: partner nearest 78.0 -> 79.5%,
+where two neighbours are within 1.5x of each other 51.7 -> 55.9%. `trial --relink` (barn_rec.toml with the
+`link_points` above, 58.0%): veto 20 / 40 / 60: 56.4 / 59.2 / 59.5%, **80-240: 59.9%**; the same sum added to the
+pair's evidence instead (x 0.5, x 1): 58.0 / 58.6%, not kept. That gain did not hold: on the trials' own config
+(barn_rec_plan.toml with `link_points`, `--overlap`) veto 80 gave nothing on either of two trials (56.2 / 59.5% with
+and without), nor on barn_rec.toml's on the second trial (55.0% both). It stays in the code, off (0).
+
+**A camera's track cut where it went over to another cow: tried, not kept.** A track holding two cows (cam2, cam4:
+15-18% of the labelled boxes on another cow's track) shows it on the other cameras: its partner there (the other
+camera's track her mutual nearest on the floor, within 110 cm, the next one 30 cm further) is one track for half a
+minute, another the next, and no third camera's partner stays the same across. Cut there (offline, 09 Nov,
+barn_rec_plan.toml with `link_points`): 131 cuts, a third where the labels change cow; the tracks named by their
+majority 77.2 -> 85.2% IDF1 at best, the joined groups 67.6 -> 80.0% - but the names come from the gallery, which
+made each cow of the first pass's uncut tracks, and a piece of 1-3 minutes has 1-3 bursts. `trial --relink` of the
+cut stores: 56.2 -> 47.7-52.6% and 59.5 -> 49.4-56.6% (the cuts on two cameras at once only: the least lost);
+with `--collect` 54.7 -> 49.4 / 54.5%, 54.8 -> 53.9 / 54.8%; the gallery made again of the cut first pass (offline
+from burst_fp, the second pass's bursts named again: 41.1 -> 40.5-44.4%, the same made uncut 12 points under its
+trial) no surer. Not in the code: the cows' look, not where the tracks break, names them.
+
+**Priority zones of the floor (`[[priority_zones]]`, herd.py studio: tool Priority).** A place where some cameras see
+the cows badly (the feed rail from behind the heads, half hidden) and others well: a polygon of the floor (the plan's
+cm), drawn once - on any calibrated camera or on the plan - and shown on every camera, each camera set "high", "low"
+or not set on it. Where a camera is low, its boxes' evidence with the other cameras counts `[mct] link_zone_low`
+(0.25) and its confirmed bursts count `[identity] name_zone_low` (0.25) when a joined group is named
+(report.track_map, collect.py); a high camera's bursts count `name_zone_high` (2). A burst's weight is kept with it
+(bursts.zone_w: the zone where its cow stood, from its middle box); `trial --relink` weighs an older trial's bursts
+by the config's zones. No zones: nothing changes. Tried on 09 Nov with a zone guessed from where cam1 sees cows
+feeding (x 300-1500, y -100-200 cm; cam1, cam3 low, cam2, cam4 high), three trials' relinks: 59.5 / 56.2 / 50.4% as
+they were; cam1, cam3 low in joining only 54.8 / 54.4 / 53.0, in naming only 59.5 / 56.2 / 51.0, both 54.8 / 54.4 /
+51.6; with cam2, cam4 high too 51.1 / 53.8 / 52.2 - there cam1 and cam3 join cows well (cam1 sees most of the
+feeding). The zone drawn in the studio along the whole rail (x 0-2580, y -150-350 cm; 44% of the bursts in it), cam2
+and cam4 high: 55.8 / 56.3 / 50.4% (high 1.5 alike); cam1, cam3 low too 47.3 / 54.7 / 52.0; every camera low in
+naming only (0.25 or 0.05) 56.4 / 56.0 / 51.0 - none better. At the rail every camera names badly: its confirmed
+bursts right 46-62% (cam1), 35-52% (cam2), 58-73% (cam3), 49-66% (cam4) against 72-100% elsewhere, cam2 the worst -
+so no camera there is one to trust, and weighing the rail's bursts down does not help either: the groups the rail
+mixes (cows packed head to head, one camera's track onto a neighbour) are wrong before any name.
+
+**A cow one camera misses at the rail, filled in from another: tried, not kept.** 74% of the labelled boxes are at
+the rail; there cam1 and cam3 miss 34% / 42% of the cows (cows seen from behind, only the backs), cam2 and cam4 6-7%,
+and cam2, cam4 put 16-20% on another cow's track. Every cow cam1 or cam3 missed there the other two saw. Offline (three
+trials, the joins as relinked): where cam2 / cam4 see a cow at the rail and cam1 / cam3 have no box within 120 cm,
+a box there - her floor point taken into the camera at her body's height, the camera's own median box size at that
+place - under a track joined to her group: not found 1595 -> 1318, IDF1 59.5 -> 59.1, 56.2 -> 55.9, 51.0 -> 50.7%;
+relinked with the filled boxes instead 58.4 / 53.3 / 49.7; only for groups with a sure name (80% of 4 bursts or
+more) +-0.1. Of 277 filled boxes on a labelled cow 190 fell on a neighbour: the floor between two cameras is known to
+50-100 cm there and the cows stand ~75 cm apart. A box placed by geometry needs the geometry finer than the cows'
+spacing.
+
+**A camera's own tracker at the rail (`[tracker]`): `iou = 0.5` measured best.** The second pass played again from
+the video (the gallery of `trial_new_labels_2`'s first pass, `barn_rec_plan.toml` without zones, `--overlap`; one
+replay each, ~25 min): as it is (`iou` 0.3) 49.0%. `iou` 0.5: 52.2% (cam2 54.2 -> 55.1, cam4 50.1 -> 58.2, cam3
+45.6 -> 42.9); at the rail the boxes on another cow's track 817 -> 553 (cam2 16 -> 11%, cam4 20 -> 13%, cam1 15 -> 9%),
+missed the same; wrong names 2939 -> 2335, unnamed 104 -> 623. `iou` 0.6: 51.2% (cam2 58.9, wrong names 2003, unnamed
+1142 - a track broken more often has fewer bursts to be named by). `low_score` 0.15: 52.2% for another reason - missed
+at the rail 1291 -> 810 (cam3 42 -> 22%, cam3's IDF1 55.1) but on another cow's track 817 -> 1223 (cam4 29%);
+with `iou` 0.5 together 46.2%. `max_age_s` 2: 43.7%. The tracker's switches at the rail are cows standing still, a
+neighbour's box overlapping hers by 0.3-0.5: a stricter match keeps them apart; a weak box let in at the rail is as
+often the neighbour's.
+
+**Each camera its own tracker (`[[cameras]] iou`, `low_score`): tried, not kept.** A camera's entry may set its own
+`iou` and `low_score` (over `[tracker]`'s). The same replay: `iou` 0.5 everywhere, `low_score` 0.15 on cam1 and cam3
+only: 48.4% (cam3 at the rail missed 19%, but 30% on another cow's track); cam2, cam4 at `iou` 0.5 and cam1, cam3 at 0.3
+with `low_score` 0.15 - each the setting it measured best with - 47.2% (cam2 60.3, but cam1 53.7, cam4 52.6, wrong
+names 3269). cam3 at the same settings as in the `low_score`-everywhere replay (55.1) names 46.1 here: a camera's
+IDF1 follows the joins with the other cameras as much as its own tracks, and one camera's weak boxes on a neighbour
+carry over to the others' names. `iou` 0.5 on every camera, no `low_score`, stays the best measured (52.2%).
+
+**A track named by half its bursts, not two thirds (`report.track_map` min_share 0.5): kept.** A camera's confirmed
+bursts in a group name it when one cow has `min_share` of them. The eight replays above scored again (no play, only
+the naming; IDF1 against 2/3): 0.5 (a tie: the first cow by name) +1.75 on average, better in 6, worst -0.5 (base
+49.0 -> 48.5; `iou` 0.5 52.2 -> 55.8, unnamed 623 -> 164, wrong names 2335 -> 2364; `max_age_s` 2 43.7 -> 48.8);
+over half strictly (0.501) +1.0, worst -1.3 - on `iou` 0.5 none: its whole gain is ties. An unnamed track is all
+missed; a named one counts if right more than about a third of the time. Not kept: each vote weighed by its burst's
+margin (capped 2): -1.65 at 2/3, +-0 at 0.5 (+2.5 on two replays, -6.0 / -5.5 on others); the tentative bursts'
+votes too at 0.3: -0.2 at 2/3, +1.15 at 0.5 (worst -1.8). `p` of a confirmed burst is ~0.99: nothing to weigh by.
+The night's merge by place still compares names at 2/3 (pipeline: a wrong merge is hard to undo). One recording,
+one gallery: ~+2 is the size, not the number.
+
+**Two groups seen together on one camera not given one name (`report._one_name_each`, `ONE_NAME_SHARE` 0.6):
+kept.** Each joined group was named by its own votes alone; the old check moved a group only to another name its
+cameras gave it, and only if free - so a group named by almost nothing kept a name another group held by twenty
+bursts. The v2 trial on rec_09_11: 36 pairs of groups alive together on one camera under one name, 2990 of 8178
+named boxes (37%) sharing their name with another box of their frame (676 of 680 frames). E.g. cam4's track 20,
+its own bursts -04 4 / -12 3 / -13 2 (unsure), named -10 by one burst of two of a cam2 track joined to it for 3
+minutes (a tie at 0.5), beside the group 20 bursts named -10; that track was cow 10's until 12:16:18 and cow 5's
+after (the camera's tracker), so cow 5 showed as -10 beside cow 10. Now (collect.name's rule) the (group, name)
+with the most bursts first; beside a group that took its name, a group takes another of its names only where no
+group beside it has it, and keeps its own unless it spent 60% of its life beside the holder; with none, no name.
+The naming alone scored again (IDF1 against the old check): the v2 trial 66.0 -> 75.1% (right boxes 5444 -> 5770,
+wrong names 2632 -> 1201, unnamed 163 -> 1268; cam1 67.2 -> 76.4, cam2 66.7 -> 75.5, cam3 56.6 -> 65.3, cam4 75.0 ->
+81.8); the same trial with v1 58.4 -> 61.2%; the eight replays +0.4 to +3.7, +1.85 on average. The share: 0 (never beside the holder) +9.6 on v2 but -1.3
+on average on the replays, to -4.3 - a track switched to a neighbour for its last minutes was right before, and
+lost every right minute; 0.3 +0.9 (worst -1.3); 0.45 +2.1 (worst -1.1); 0.75 +0.75; 0.9 +0.3. A cap on how much
+weaker the loser's votes must be (a half, a quarter): no better than the share.
+
+**No 60% leniency for a name its cameras tied (`ONE_NAME_MARGIN` 0): kept.** The trial on the rebuilt image
+(rec_09_11, v2, 77.7%): your cow 6 under -08 on cam1-cam3, 169 boxes, all wrong - the name -08 is cow 12's (512
+boxes, 48 bursts). Her group (4 cameras, 12:02-12:16) had 2 bursts -08 and 2 -05, none of her own; its cameras
+tied and the name order gave -08. Beside -08's holder on cam1 and cam2 for 483 s, 32% of its 1523 s - under 0.6,
+so it kept -08. Now a group's own name is kept beside its holder only if its cameras gave it by more bursts than
+their next name; a tie takes the other name or none. The trial 77.7 -> 77.9% (wrong names 1023 -> 732, unnamed
+1229 -> 1689; cam3 64.2 -> 67.4, cam2 83.4 -> 80.8), -08 no longer on two of your cows; the v2 trial (old run)
+75.1 -> 75.1; the eight replays +0.24 on average, never worse (0 to +1.3). A margin of 1 or 2: +0.9 on the trial
+but -0.15 on average, to -2.9; a tie counted over all the group's bursts (not only its cameras' names): -0.5, to
+-2.2; at least 3 bursts of its own: +0.2, worst -0.8 and -1.1 on the v2 trial.
+
+**The gallery's claims off (`identity.claim_s` 0, was 120): kept.** A cow confirmed on a track was held by it for
+two minutes; another track seen at the same time got her only with a burst surer by 0.08 - but `p` saturates
+(575 of 777 confirmed bursts at 0.999 or more), so no burst was ever surer: the first track confirmed kept her,
+right or wrong. rec_09_11 (v2, trial 77.9%), its 242 claim-kept with both tracks labelled: 123 took the cow from
+her own track (85 left unknown, 37 given another cow - e.g. cam1 12:03, cow 11's track confirmed as cow 10's -02,
+cow 10's own -02 burst then given -12), 45 kept her where she was, 74 neither. The second pass replayed from the
+trial's first-pass gallery: no claims 77.9 -> 82.2% (right boxes 5818 -> 6420, unnamed 1689 -> 1021, wrong names
+732 -> 798; cam1 80.1 -> 84.7, cam2 80.8 -> 81.5, cam3 67.4 -> 75.4, cam4 81.8 -> 86.5); claims compared by `sim`
+instead of `p` 79.9%. v1 (its own trial's gallery): 61.2 -> 64.6% (every camera up, wrong names 1347 -> 1280).
+One pen and one recording; two cows at once on two tracks are kept apart by the naming (`_one_name_each`).
+
+**The joins with cam3 made stricter: tried, not kept.** With the claims off (82.2%) 1021 boxes have no name, 740 of
+them in groups whose name another group held - most of them mixed (#13: cows 7, 9 and 3 from four cameras). Every
+join of the relink judged by the labels (tracks' main cows): wrong cam3-cam4 13 of 28, cam2-cam4 6 of 26, the
+other pairs 0-2 of 14-28; a join is made when the faded evidence crosses `link_llr` (40), so the wrong ones as
+the right ones sit at 42-46. `trial --relink` of 8 stores (the two claims-off replays, trial_tie,
+trial_detector_v1, four replays of v1): `link_llr` for cam3-cam4 alone 120: -1.1 on average (to -3.7);
+`link_group_veto` 80: -0.3 (to -3.3); `link_contra` 0.5: -10; `link_llr` 60 / 80 / 120 on one store: 82.6 / 80.7 /
+83.1 - noise. Even every wrong join refused by the labels: 82.2 -> 85.3, 77.8 -> 78.9, v1 64.2 -> 63.2, the unnamed
+boxes 1021 -> 1085: those cows are unnamed because they are not recognised, not because of the joins. The cameras'
+clocks as measured (all `time_offset_s` 0, what the linker's lags say): 82.2 -> 81.6.
+
+**rec_first10 with its two cameras joined.** `barn_first10.toml` had `[mct]` off (no floor for the cameras of
+23 Oct); barn_own.toml's calibration of 30 Oct is theirs (the same `exclude`; crosscam from the labels, cam2 onto
+cam1, depth x4). One cow's two points on the labels 53 / 166 cm apart (50th / 90th), another cow nearer 32% of the
+time (the pen packed). `trial --relink` of the trial without joins at `link_dist` 70-230: 67.5 / 67.8 / 68.8 (110) /
+66.2 / 67.1 / 66.5 / 64.8 / 61.1%. The trial with the joins (v2, claims off, 110): IDF1 over both cameras 52.7 ->
+72.3% (cam1 73.9 -> 77.5, cam2 73.3 -> 78.9; unnamed 580 -> 84, wrong names 773 -> 593).
+
+**rec_first10's floor stretched again (`crosscam --depth auto` on its own labels).** Its trial drawn pair by pair
+(cam1 | cam2, the labelled moments): joined groups held two cows on the two cameras at 296 of 814 moments seen on
+both - 3 with 15, 8 with 9, 1 with 2, 8 with 6 - each joined from the start and kept. The linker chose the
+nearest: cam1's 8 lay 16 cm from cam2's 6 and 225 cm from cam2's 8. The cows' two points apart along one diagonal
+of the plan, one way for cows near cam2, the other for those far, up to 1-4 m in the middle of the pen (the ones
+at cam2's right edge within 25 cm): the depth, again. Fitted on one 5-minute half of the labels, checked on the
+other: the plan as it was matched the right cow 68% / 56%, stretched (4x along 60 / 45 deg) 80% / 74%; cam2 put
+onto cam1's floor anew (`--apply --onto cam1`, one homography) 61% / 58% - worse. `trial --relink` (which gives the
+trial's own number: 72.35 with the old floor), scored on the half not fitted on: 76.0 -> 77.5-82.3 and 74.9 ->
+77.5-83.4 at link_dist 110-233. Fitted on all of it: 6x along 60 deg; relink at link_dist 145-500 74.8 / 77.1 /
+76.8 / 78.7 (320) / 79.2 / 76.7 - kept 320. IDF1 72.3 -> 78.7% (cam1 77.5 -> 79.5, cam2 78.9 -> 79.1); boxes on a
+group joined to another cow's 272 -> 108, wrong names 593 -> 389, unnamed 84 -> 122; one cow, one name on both
+cameras at once 600 -> 792 of ~1000. Fitted on the recording it is scored on: the halves' numbers are the honest
+ones. What is left: the detector's misses (211, cam2's far right corner, cows of 40x50 px behind the rail; cam1
+sees them), a camera's track going over to another cow (150, cam2's far rail), names (146 another's, 107 none).
+
+**Masks in place of boxes for the camera's tracker (Mask R-CNN, COCO): tried offline, not kept.** torchvision's
+`maskrcnn_resnet50_fpn_v2` (COCO weights, no training) on the 680 labelled frames, each labelled cow given the mask
+of the animal detection that fits her box (box IoU 0.3). A mask for 99% of cam2's and cam4's cows, 79% / 76% of cam1's
+and cam3's at the rail (the backs). Two neighbours at the rail in one frame overlap far less as masks: box IoU 0.13-0.19
+(over 0.3: 4-18% of pairs), mask IoU 0.03-0.06 (2-6%). But the tracker's own question - a cow at the rail, a
+neighbour near, 10 s later: whose box overlaps hers most - the labelled boxes answer it already: she 94%, a
+neighbour 3% (4152 cows); masks she 86%, a neighbour 4% (a mask changes shape more than a box, and a fifth of
+cam1's and cam3's have none); her margin over the neighbour the same (+0.52-0.61 either way). So the switches at the
+rail (11-13% of cam2's and cam4's boxes on another cow's track at `iou` 0.5) are not two true boxes overlapping: they
+come where the detector's boxes are not the cows' (two cows in one box, a cow missed) and where a track lost is
+taken back by look. A second model on every frame for the GPU would not pay.
+
+**Where a camera's track goes over to another cow at the rail (cam2, cam4, the `iou` 0.5 replay).** A switch: a
+track on cow A at one labelled moment, on B at the next two; the second it went over: the first its box overlaps B's
+labelled place more than A's; what the camera's boxes were then. 71 switches, 1405 labelled boxes on the wrong cow
+after them: the track's box between two cows of a packed row (A's and B's labelled boxes overlapping each other by
+about half; the detector's box half on each, a second later half a cow along; a box over both counted in it) 38
+switches / 656 boxes; the detector lost A and the track took the box beside 11 / 311; taken back after a gap
+(1-5 s or more) 15 / 245; B walked into the place 7 / 193. Seen on the frames: the same pairs again and again
+(cam4's cows 5 and 7, 4 and 5), cows standing side by side in the row the camera looks along. By distance (the
+labelled box's height, quarters): cam2's farthest quarter 21% on another's track and 22% missed, the next 9% / 4%,
+the nearer 1-10% / 0.5%; cam4 8-16% in every quarter (1.3-1.9 neighbours over each cow's box everywhere along its
+row). So it is the detector's boxes in a packed row, more than the tracker or the joins: training it on the rail
+(8300 labelled boxes there), or tiles (`[[cameras]] tiles`, ~3x the detector's time: cam2's far cows) - none here.
+
+**The detector fine-tuned on the barn's labels (v2): kept beside v1.** v1 = `detector_rfdetr_large_zenodo_mmcows_
+opencows_ft/best` as it was; v2 = `..._ft_rail/best`: v1's weights trained 12 epochs on `labels_09_11_fixed.json`
+(`herd.py boxes export --block-min 5`: 531 frames / 6560 cows to train, 149 / 1770 held out by 5-minute blocks of a
+camera; no cam4 among them) on the 6 GB laptop GPU - batch 1, 8 accumulated, activations checkpointed, one scale,
+lr 5e-5, ~20 min (`train_rail.py` beside it; an image `herd:latest` + `rfdetr[train]==1.12.1`). No `box_calib.json`
+for v2 (v1's is fitted to CBVD-5's habit). The test: `boxes_first10` (23 Oct, cam1 and cam2 placed as they were then
+- other views, cows nearer; 120 frames, 2879 cows; neither has seen them), `barn_first10.toml` (every setting of
+`barn_rec_plan.toml`, the two cameras' own `exclude`, `[mct]` off: no floor for them, `max_cows` 30). Boxes at the
+config's 0.35 (IoU 0.5): found 79.8 -> 90.6% (cam1 74.0 -> 93.0, cam2 84.8 -> 88.5), right 92.0 -> 92.3%, F1 0.855 ->
+0.914 (missed 582 -> 271, extra 199 -> 217); the best F1's threshold 0.35 for v2 (0.3 for v1). The rail's held-out
+blocks (the same recording - flattering): found 76.3 -> 97.2% (cam3 64 -> 98), F1 0.847 -> 0.962. The trial on
+rec_first10 (both passes, scored on labels_first10; per camera, `[mct]` off so a cow has a name per camera): cam1
+IDF1 56.7 -> 74.6%, cam2 76.1 -> 72.7% (not found 484 -> 204, unnamed 556 -> 527, wrong names 621 -> 818; right
+boxes 1610 -> 1866). One 10-minute trial; cam2's -3.4 is within what one gallery's luck moves. (With `max_cows` 13
+from the plan config only 13 of the 30 cows got names: cam1 42.7 -> 49.4, cam2 56.5 -> 55.1.) The trial on rec_09_11
+(`barn_rec_plan.toml`, only `weights` changed; v2 there scores on the frames it learnt from - flattering): IDF1 58.4 ->
+66.0% (not found 1587 -> 90 boxes, cam3 50.9 -> 56.6, cam4 57.5 -> 75.0); with the naming below 61.2 -> 75.1%.
+
+**Each point its own uncertainty, on the corner cameras (`link_px`, `link_px_sigma`): not kept.** The same
+`trial --relink` (with `link_points` and `link_group_veto = 80`, 59.9%): `link_px_sigma` 0.05 / 0.1 / 0.2: 56.2 / 56.3 /
+50.5% (0.1 with `link_sigma = 20`: 57.3%); `link_px` 4 / 8 / 12 with `link_sigma = 30`: 52.3 / 58.7 / 58.6%, 8 with
+`link_sigma` 20 / its default: 58.6 / 52.0%. At `link_px = 8`, `link_sigma = 30` fewer moments of two cows on one
+track (23 -> 16%) and more of a cow on both cameras on one track (59 -> 68%), but IDF1 a point lower and its
+neighbours anywhere from 52 to 59: it stays off.
+
+**Moving together as evidence: tried, not kept.** A cow's floor move between two labelled moments (10 / 20 s apart,
+she walked 80 cm or more) is off by 126-130 cm between two cameras (mean): the point's error changes as she walks
+(posture, the cows in front), so it does not cancel - by her move alone the partner nearest 32-38%, place and move
+together 67.3 -> 67.3% (10 s), 69.8 -> 70.3% (20 s). When she moves tells more (autocalib's correlation of the
+per-second speeds in her own box heights, the trial's tracks, the labels naming them): two cameras' tracks of one
+cow 0.40 (median), of two cows within 3 m 0.17; a veto under 0.1 would stop 41% of two cows as near as one cow's
+two points, and 16% of one cow's. In the linker (a join vetoed when both moved over the last 120 / 300 s at a
+correlation under 0 / 0.1 / 0.2, clock lags within 3 s) `trial --relink`: 59.9 -> 60.3-60.4% - noise; most pairs
+lie still. Not in the code.
+
+**A cow's points from an animal pose model, untrained on cows: tried, not kept.** ViTPose++ base
+(`usyd-community/vitpose-plus-base`, its AP-10K expert: eyes, nose, neck, tail's root, shoulders, elbows, knees, hips,
+four paws) on every labelled box of the 09 Nov frames (8 329 boxes, 140 s on a laptop RTX A3000): the floor point
+from the paws at the floor, the neck and tail's root at the back's height, or the shoulders and hips, else the box's
+(`link_points`). A labelled cow's partner the other camera's nearest: 78.0% by the box's edges; paws (score 0.3 /
+0.5 / 0.7) 54.9 / 60.4 / 69.2%, neck and tail 76.5%, shoulders and hips 70.3%. Where both cameras found her paws
+sure (639 pairs) her two points 66 cm apart by the box, 137 by the paws at the floor, 81 at best taken at 40 cm: the
+paws land on legs and knees, near and far ones mixed. Points of the body would need a pose model taught on these
+cameras' cows (labelled keypoints); the box's edges stay.
+
 **One swap must not keep a cow apart for good (`link_strayed`, 10).** Two tracks of one camera that lived
 at the same time are never one cow - so when a camera's track of a joined cow swapped onto her neighbour and
 went on there, the cow's new track on that camera could never join her other camera's again: her old track
@@ -515,6 +789,35 @@ track taken back after a join, or a handing over that was none) is taken apart, 
 evidence with the group's other cameras leaving (before, a track taken back late could leave two cows in one group
 for minutes). The barn's four trials relinked: IDF1 68.2 -> 69.0%, 74.0%, 77.7 -> 79.1%, 77.5 -> 78.9%; cow 19 on
 one track on both cameras 27 -> 56 of 56 moments; `mct_sim` alike (0.692 -> 0.693).
+
+**A track gone off with another cow, taken out without a join asking (tried, not kept).** rec_09_11's moments drawn
+camera by camera (the claims-off replay): at 12:15 cow 5 at the drinker was one group on cam1 and cam4 and another
+on cam2 and cam3 - cam3's track had gone over from cow 4 to her at the rail and taken cam2's track of her along into
+cow 4's group, cam1 still on cow 4 four metres off. A group's tracks on two cameras over 3 m apart at once: 4% of
+87585 pair-seconds, some for minutes (267 s apart, 13 near). `link_strayed` takes such a track out only when it
+stands in the way of a join. Every second instead (any track seen whose recent evidence with its group's other
+cameras is under -X leaves, the weakest one a group a second): rec_09_11 82.2 -> 80.2 / 80.3 / 81.5% at 20 / 50 /
+100, rec_first10 (recalibrated) 78.7 at all three. Not kept. The same replay's other checks held: two tracks of
+one camera at once in one group only as `link_overlap_s` hands over (15 pairs, 1-13 s; first10 one of 31 s, the
+newer track itself gone over from cow 12 to 11); no box between two cameras' masks unseen by both (first10's 67
+cow-moments counted by none are all the detector's misses); one name on two groups seen together on one camera
+only where `ONE_NAME_SHARE` keeps it (11 pairs, 3-44% of the later group's life beside the holder).
+
+**The boxes found without a name: why, and what did not help (tried, not kept).** rec_09_11's claims-off replay
+(82.2%) finds 1021 of your boxes and names none of them (`trial` explains each group on the boxes page: the name
+`_one_name_each` took and who holds it, or what its bursts said). Against your labels: 564 lost a name that was
+wrong - the group beside them held it rightly; 176 lost a right name, but each such group is several cows (a camera's
+track gone from one cow to the next and back: 3-7 of your ids on one group), so its boxes come back half wrong; 192
+are groups whose sure bursts name a different cow each (one of 48 boxes, all your 9: three sure bursts, three cows);
+75 have no burst at all (tracks of seconds). So an unnamed box is mostly the rule declining a wrong name. Tried: a
+group left with none takes the name most of its bursts gave it (`ONE_NAME_FROM_VOTES`, at 1-3 bursts): the nine
+replays -0.04 / 0 on average, first10 unchanged. The gallery: 90% of its bursts are its cow's (2988 of 3330 by your
+labels; its worst cow two thirds one id). Cleaned before the second pass (offline, the kept fingerprints decided
+again): a cow's track pieces nearer another cow's on that camera dropped - 82.2 -> 76.6 / 68.0% (margin 0.05 / 0;
+what it dropped was another cow's 17-20% of the time, 10% by chance), moved there 72.1; single far bursts dropped
+81.4; even exactly the bursts your labels give another id dropped: 79.3 (696 unnamed, but wrong names 798 -> 1220 -
+a purer cow is matched more readily, rightly or not). The next step is the fingerprints themselves (more of a cow's
+sides in the gallery: `--seed-labels`), or tracks that keep their cow.
 
 **A joined track asks its other camera (`link_cross_w` 0.2, `link_cross_confirm` 2).** On 19 Oct three cows
 side by side swapped tracks on cam2 (one walked in front of another and hid her: the hidden cow's track, waiting

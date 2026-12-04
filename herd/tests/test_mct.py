@@ -55,6 +55,7 @@ def test_claims_hold_a_cow_against_a_track_seen_at_the_same_time():
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
         cfg = _cfg()
+        cfg["identity"]["claim_s"] = 120.0                                 # off by default
         shared = pipeline.SharedGallery(_gallery(d, {"A": a, "B": b}), store, cfg, 1000.0)
         out = lambda v: {"fingerprint": v, "quality_max": 0.5, "quality_mean": 0.5}
         d1 = shared.decide(out(_unit(a)), 0.05, 1000.0, "cam1-1")
@@ -881,6 +882,8 @@ def test_trial_scored_against_your_ids():
         for tr in ("t1", "t2"):
             for k in range(3):
                 s.burst(("cam1", tr, 100.0 + k, "confirmed", "P1", 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100))
+        # the names as given (track_map would not give two tracks seen together one name: _one_name_each)
+        s.put_track_names({"t1": "P1", "t2": "P1"})
         boxes = os.path.join(d, "boxes")
         os.makedirs(boxes)
         frames = [{"file": f"cam1/{t}.jpg", "cam": "cam1", "ts": float(t), "w": 1920, "h": 1080}
@@ -926,8 +929,8 @@ def test_trial_says_why_a_track_has_no_cow():
         for k in range(3):
             b("named", "confirmed", "P1", 100.0 + k)
             b("unsure", "tentative", "P2", 100.0 + k)
-        b("split", "confirmed", "P1", 100.0)
-        b("split", "confirmed", "P3", 101.0)
+        for k, cow in enumerate(("P1", "P1", "P3", "P3", "P4")):             # 2 of 5 at most: under half
+            b("split", "confirmed", cow, 100.0 + k)
         why = trial.unnamed(s, report.track_map(s))
         assert set(why) == {"short", "unsure", "split"}
         assert "no burst" in why["short"] and "none sure" in why["unsure"] and "split" in why["split"]
@@ -1438,13 +1441,13 @@ def test_trial_relink_joins_a_recorded_trial_anew():
 def test_joined_tracks_two_cameras_two_names_one_cow():
     """cam1 named her A (7 bursts), cam2 B (10): joined, the two-thirds rule over the group gave no name at all.
     Each camera clear on its own: the group takes B (more bursts), the night sees A and B as one cow. A camera
-    split between two names is left out: the other's clear C names the group (cam1's C/D 3 to 3 undid it before)."""
+    split between names is left out: the other's clear C names the group (cam1's C/D/E 3/3/2 undid it before)."""
     import report
     from store import Store
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
         for cam, tr, cow, n in (("cam1", "ta", "A", 7), ("cam2", "tb", "B", 10), ("cam1", "tc", "C", 3),
-                                ("cam1", "tc", "D", 3), ("cam2", "td", "C", 5)):
+                                ("cam1", "tc", "D", 3), ("cam1", "tc", "E", 2), ("cam2", "td", "C", 5)):
             for k in range(n):
                 store.burst((cam, tr, 100.0 + k, "confirmed", cow, 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100))
         store.link_tracks(150.0, "tb", "ta")
@@ -1679,26 +1682,26 @@ def test_link_rival_a_crossed_join_the_evidence_turned_against_is_undone():
 
 
 def test_report_names_a_joined_cow_though_one_camera_is_unsure():
-    """A joined cow whose bursts on one camera split 4 to 3 and on the other agree: named by the sure camera (the
+    """A joined cow whose bursts on one camera split 3/2/2 and on the other agree: named by the sure camera (the
     barn's cow 10 was unnamed for the whole recording); every camera unsure, by all their bursts together."""
     import report
     from store import Store
     row = lambda cam, tr, k, cow: (cam, tr, 100.0 + k, "confirmed", cow, 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100)
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
-        for k, cow in enumerate("AAAABBB"):
+        for k, cow in enumerate("AAABBCC"):
             store.burst(row("cam1", "t1", k, cow))
         for k in range(2):
             store.burst(row("cam2", "t2", 10 + k, "A"))
         store.link_tracks(150.0, "t2", "t1")
         assert report.track_map(store) == {"t1": "A", "t2": "A"}
-        store2 = Store(os.path.join(d, "s2.sqlite"))                    # both unsure: 4+3 A, 3+0... together
-        for k, cow in enumerate("AAAABBB"):
+        store2 = Store(os.path.join(d, "s2.sqlite"))                    # both unsure, and together too
+        for k, cow in enumerate("AAABBCC"):
             store2.burst(row("cam1", "u1", k, cow))
-        for k, cow in enumerate("AAAB"):
-            store2.burst(row("cam2", "u2", 10 + k, cow if k else "B"))
+        for k, cow in enumerate("ABCD"):
+            store2.burst(row("cam2", "u2", 10 + k, cow))
         store2.link_tracks(150.0, "u2", "u1")
-        assert report.track_map(store2) == {}                           # 6 A of 11: no clear majority
+        assert report.track_map(store2) == {}                           # 4 A of 11: no majority
         assert report.track_map(store2, joins=False) == {}
 
 
@@ -1817,6 +1820,47 @@ def test_report_two_cows_named_crossed_get_a_name_each():
         assert tm["y1"] == "A" and tm["x1"] == "B"                          # 8 + 6 beats 8 + 5
 
 
+def test_report_a_weak_name_beside_its_owner_goes():
+    """The barn's 09 Nov cam4: a group named A by one burst of two on a camera joined to it (its own camera unsure),
+    seen beside the group all its cameras name A most of its life: it has no other name of its own, so it goes
+    unnamed - not two boxes of A in one frame. A track beside A's for under ONE_NAME_SHARE of its life (one that went
+    over to a neighbour for its last minutes) keeps its A - but not a group whose cameras tied A with another name
+    (the barn's cow 6: 08 by 2 bursts to 05's 2, beside 08's holder a third of its life): it takes the other. Two tracks of one camera together under
+    5 s (a track ending as the next begins) do not count as seen together."""
+    import report
+    from store import Store
+    row = lambda cam, tr, ts, cow: (cam, tr, ts, "confirmed", cow, 0.9, 0.2, 0.9, 0.1, "lying", "none", None, 0.5, 100)
+    sec = lambda cam, tr, a, b: [(cam, tr, float(t), 0.1, 0.1, 0.2, 0.2, "lying", "none", 0.9) for t in range(a, b)]
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(os.path.join(d, "s.sqlite"))
+        store.seconds(sec("cam4", "own4", 0, 900) + sec("cam3", "own3", 0, 900)       # the cow A
+                      + sec("cam4", "w4", 0, 900) + sec("cam2", "w2", 700, 880)       # the group named A by one burst
+                      + sec("cam1", "s1", 0, 100) + sec("cam1", "s2", 97, 300)        # 3 s together: one after another
+                      + sec("cam3", "late", 800, 1500)                                # beside own3 100 s of 700
+                      + sec("cam4", "tie", 800, 1500) + sec("cam1", "tie1", 800, 1500))  # so: A or 9, tied
+        for k in range(3):
+            store.burst(row("cam3", "late", 1000.0 + 60 * k, "A"))
+        for k in range(2):
+            store.burst(row("cam4", "tie", 1000.0 + 60 * k, "A"))
+            store.burst(row("cam1", "tie1", 1000.0 + 60 * k, "9"))
+        for k in range(6):
+            store.burst(row("cam4", "own4", 60.0 * k, "A"))
+            store.burst(row("cam3", "own3", 60.0 * k + 5, "A"))
+        for k, cow in enumerate(("B", "C", "D", "E")):                                # w4 its own: unsure
+            store.burst(row("cam4", "w4", 60.0 * k + 10, cow))
+        store.burst(row("cam2", "w2", 720.0, "A"))
+        store.burst(row("cam2", "w2", 780.0, "F"))
+        store.burst(row("cam1", "s1", 50.0, "G"))
+        store.burst(row("cam1", "s2", 200.0, "G"))
+        store.link_tracks(1.0, "own3", "own4")
+        store.link_tracks(1.0, "w2", "w4")
+        store.link_tracks(1.0, "tie", "tie1")
+        tm = report.track_map(store)
+        assert tm["own4"] == tm["own3"] == "A" and "w4" not in tm and "w2" not in tm
+        assert tm["late"] == "A" and tm["tie"] == tm["tie1"] == "9"      # its other camera's name, no one's
+        assert tm["s1"] == tm["s2"] == "G"
+
+
 def test_a_camera_of_its_own_tiles_asks_the_detector_so():
     """[[cameras]] tiles = true: that camera's frames go to the detector in tiles (far cows seen as one box), the
     others as [detector] tiles says."""
@@ -1865,7 +1909,9 @@ def test_claims_hold_a_cow_against_a_neighbours_group_on_another_camera():
     a, b = np.eye(16)[0], np.eye(16)[2]
     with tempfile.TemporaryDirectory() as d:
         store = Store(os.path.join(d, "s.sqlite"))
-        shared = pipeline.SharedGallery(_gallery(d, {"A": a, "B": b}), store, _cfg(), 1000.0)
+        cfg = _cfg()
+        cfg["identity"]["claim_s"] = 120.0                                 # off by default
+        shared = pipeline.SharedGallery(_gallery(d, {"A": a, "B": b}), store, cfg, 1000.0)
         shared.groups = lambda x, y: {x, y} == {"g-A", "g-n"}        # the linker: two groups, two cows
         out = lambda v: {"fingerprint": v, "quality_max": 0.5, "quality_mean": 0.5}
         assert shared.decide(out(_unit(a)), 0.05, 1000.0, "g-A")["cow"] == "A"
@@ -2290,3 +2336,155 @@ def test_store_keeps_burst_fingerprints():
         assert (cam, tr, ts, q) == ("cam1", "t1", 100.0, 0.7) and f.dtype == np.float32 and np.abs(f - v).max() < 1e-3
         (_, _, _, _, f, fr), = s.burst_fps(frames=True)
         assert fr.shape == (64,) and np.abs(fr - v[:64]).max() < 1e-3
+
+
+def _proj_cam(cid, C, look_deg, down_deg, f=1.1, ar=16 / 9):
+    """A pinhole camera at C (cm) looking along look_deg on the floor, down_deg below the horizon: its proj_mat."""
+    a, t = np.radians(look_deg), np.radians(down_deg)
+    fwd = np.array([np.cos(a) * np.cos(t), np.sin(a) * np.cos(t), -np.sin(t)])
+    right = np.array([np.sin(a), -np.cos(a), 0.0])
+    down = np.cross(fwd, right)
+    R = np.stack([right, down, fwd])
+    K = np.array([[f / ar, 0, 0.5], [0, f, 0.5], [0, 0, 1.0]])
+    return {"id": cid, "mask": [], "proj_mat": (K @ np.c_[R, -R @ np.asarray(C, float)]).tolist(),
+            "proj_size": [1.0, 1.0], "aspect": ar}
+
+
+def _box_of(cam, X, Y, z=72.0, half=(0.03, 0.05)):
+    P = np.asarray(cam["proj_mat"])
+    q = P @ [X, Y, z, 1.0]
+    u, v = q[0] / q[2], q[1] / q[2]
+    return [u - half[0], v - half[1], u + half[0], v + half[1]]
+
+
+def test_height_sigma_stretches_a_far_cows_point_along_the_cameras_view():
+    """link_height_sigma: a cow's box centre is put on the floor at an assumed height; seen from far and low, 10 cm of
+    height is ctg(angle) x 10 cm of floor along the camera's view (the barn's corner cameras: ~56 cm). So 2 m off
+    along that view far away is still one cow; 2 m off across it, or near the camera, is not."""
+    import mct
+    cam = _proj_cam("a", (0.0, 0.0, 400.0), 0.0, 20.0)              # looking along +X
+    cfg = _cfg()
+    cfg["cameras"] = [cam, _proj_cam("b", (2000.0, 0.0, 400.0), 180.0, 20.0)]
+    cfg["mct"].update(link_rule="llr", link_sigma=40.0, link_height_sigma=20.0)
+    lk = mct.TrackletLinker(cfg)
+    (far,), (near,) = lk._points("a", [{"box": _box_of(cam, 1800.0, 0.0)}]), lk._points("a", [{"box": _box_of(cam, 600.0, 0.0)}])
+    w, v = np.linalg.eigh(far[3])
+    assert abs(v[0, -1]) > 0.99                                     # the long axis along the view (X)
+    ctg = 1800.0 / (400.0 - 72.0)                                    # the ray's slope at the cow
+    assert 0.8 * 20 * ctg < np.sqrt(w[-1]) < 1.2 * np.hypot(20 * ctg, lk.sigma / np.sqrt(2))
+    assert np.sqrt(np.linalg.eigvalsh(near[3])[-1]) < 0.5 * np.sqrt(w[-1])
+    other = lambda p, dx, dy: ((p[0][0] + dx, p[0][1] + dy), (p[1][0] + dx, p[1][1] + dy), p[2],
+                               np.eye(2) * lk.sigma ** 2 / 2)
+    llr = lambda p, dx, dy: float(lk._llr_cov("a", "b", [p], [other(p, dx, dy)])[0, 0])
+    assert llr(far, 200.0, 0.0) > 0 > llr(far, 0.0, 200.0)          # along the view: one cow; across: not
+    assert llr(near, 200.0, 0.0) < 0                                 # near the camera: not either
+    flat = mct.TrackletLinker(dict(cfg, mct=dict(cfg["mct"], link_height_sigma=0.0)))
+    assert not flat.px and float(flat._llr(np.array([[200.0]]))[0, 0]) < 0
+    # floor_points put both heights on one point: no ellipse from the height
+    fp = dict(cfg, cameras=[{"id": "a", "mask": [], "floor_points": [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000],
+                                                                      [0, 1, 0, 1000]]}])
+    (p,) = mct.TrackletLinker(fp)._points("a", [{"box": [0.4, 0.4, 0.5, 0.5]}])
+    assert np.allclose(p[3], np.eye(2) * lk.sigma ** 2 / 2)
+
+
+def test_edge_weight_discounts_a_box_cut_by_the_frame():
+    """link_edge_weight: a box the frame's edge cuts has its centre off the cow's - its second's evidence counts
+    that much (0: nothing); a whole box's counts in full."""
+    import mct
+    pts = [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000], [0, 1, 0, 1000]]
+    ev = {}
+    for wgt in (1.0, 0.25, 0.0):
+        for name, bbox in (("whole", [0.90, 0.40, 0.98, 0.50]), ("cut", [0.92, 0.40, 1.0, 0.50])):
+            cfg = _cfg()
+            cfg["cameras"] = [{"id": c, "mask": [], "floor_points": pts} for c in ("a", "b")]
+            cfg["mct"].update(link_rule="llr", link_dist=160.0, link_edge_weight=wgt)
+            lk = mct.TrackletLinker(cfg)
+            lk.update_all(0.0, {"a": [{"box": [0.5, 0.4, 0.58, 0.5]}], "b": [{"box": bbox}]})
+            ev[(wgt, name)] = next(iter(lk.ev[next(iter(lk.ev))].values()))
+    assert ev[(1.0, "cut")] != 0 and np.isclose(ev[(1.0, "cut")], ev[(1.0, "whole")], rtol=1e-3)
+    assert np.isclose(ev[(0.25, "cut")], 0.25 * ev[(1.0, "cut")]) and ev[(0.0, "cut")] == 0
+    assert ev[(0.25, "whole")] == ev[(1.0, "whole")]
+
+
+def test_link_points_take_a_hidden_or_cut_cow_from_her_back():
+    """link_points: a cow whose lower part a nearer cow's box covers, or the frame's edge cuts, has her box centre
+    off hers - so far along the camera's view her centre ray misses her by metres; the box's top edge (her back)
+    taken to the back's height still finds her. A whole box keeps its centre."""
+    import mct
+    cam = _proj_cam("a", (0.0, 0.0, 400.0), 0.0, 20.0)
+    P = np.asarray(cam["proj_mat"])
+    pix = lambda X, Y, z: (lambda q: (q[0] / q[2], q[1] / q[2]))(P @ [X, Y, z, 1.0])
+    X, Y = 1500.0, 0.0
+    top, mid = pix(X - 60, Y, 150.0), pix(X, Y, 90.0)          # her back's far line, her centre
+    hidden = [mid[0] - 0.03, top[1], mid[0] + 0.03, mid[1] + 0.004]   # her lower part not in the box
+    whole = [mid[0] - 0.03, top[1], mid[0] + 0.03, 2 * mid[1] - top[1]]
+    nearer = [mid[0] - 0.05, mid[1] - 0.01, mid[0] + 0.05, mid[1] + 0.12]
+    cfg = _cfg()
+    cfg["cameras"] = [cam]
+    cfg["mct"].update(link_rule="llr", link_points={"hidden": ["top", 140, 150], "cut_side": ["top", 140, 150]})
+    lk = mct.TrackletLinker(cfg)
+    plain = mct.TrackletLinker(dict(cfg, mct=dict(cfg["mct"], link_points={})))
+    ds = [{"box": hidden, "p_lying": 0.0}, {"box": nearer, "p_lying": 0.0}]
+    assert lk._kind(hidden, ds) == "hidden" and lk._kind(nearer, ds) == "clean"
+    off = lambda p: float(np.hypot(p[1][0] - X, p[1][1] - Y))       # the standing point
+    assert off(lk._points("a", ds)[0]) < 80 < off(plain._points("a", ds)[0])
+    assert lk._points("a", [{"box": whole}])[0][:2] == plain._points("a", [{"box": whole}])[0][:2]
+    cut = [0.0, 0.40, 0.06, 0.55]
+    assert lk._kind(cut, [{"box": cut}]) == "cut_side" and lk._kind([0.4, 0.5, 0.5, 1.0], []) == "cut_bottom"
+    # a camera calibrated by floor_points only has one plane: the edges change nothing there
+    fp = dict(cfg, cameras=[{"id": "a", "mask": [], "floor_points": [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000],
+                                                                      [0, 1, 0, 1000]]}])
+    a, b = mct.TrackletLinker(fp), mct.TrackletLinker(dict(fp, mct=dict(fp["mct"], link_points={})))
+    assert a._points("a", ds)[0][:2] == b._points("a", ds)[0][:2]
+
+
+def test_group_veto_a_third_camera_that_saw_the_two_cows_apart():
+    """link_group_veto: cam1's track is one cow with cam3's (joined); cam2's track lands on cam1's cow's place, but cam3
+    sees cam2's cow 5 m from its own all along - the third camera vetoes cam1 = cam2. Without it they are joined."""
+    import mct
+    pts = [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000], [0, 1, 0, 1000]]
+    here, there = [0.28, 0.45, 0.32, 0.50], [0.78, 0.45, 0.82, 0.50]     # 300 and 800 cm along x
+    joined = {}
+    for veto in (0.0, 30.0):
+        cfg = _cfg()
+        cfg["cameras"] = [{"id": c, "mask": [], "floor_points": pts} for c in ("cam1", "cam2", "cam3")]
+        cfg["mct"].update(link_rule="llr", link_dist=160.0, link_min_s=3, link_llr=20.0, link_group_veto=veto)
+        lk = mct.TrackletLinker(cfg)
+        # first cam1 and cam3 alone: the cow at `here` on both - joined
+        for k in range(30):
+            lk.update_all(float(k), {"cam1": [{"box": here, "track": "c1"}], "cam3": [{"box": here, "track": "c3"},
+                                                                                      {"box": there, "track": "c3b"}]})
+        assert lk.root("c1") == lk.root("c3")
+        # then cam2 comes in with a track whose cow is at `here` for cam1 - and cam3 says it is the cow `there`
+        lk.floor["cam2"] = lambda b, pl=0.5, **k: (300.0, 500.0)         # cam2 puts its cow next to cam1's
+        lk.recent[lk._key("c3", "c2")] = (-200.0, 30.0)                  # cam3 saw c2's cow far from its own
+        lk.life["c2"] = ("cam2", 30.0, 30.0)
+        for k in range(30, 70):
+            lk.update_all(float(k), {"cam1": [{"box": here, "track": "c1"}], "cam2": [{"box": here, "track": "c2"}]})
+        joined[veto] = lk.root("c1") == lk.root("c2")
+        if veto:
+            assert lk._cross("c1", "c2", 69.0) < -veto and lk.stats["link_group_veto"] > 0
+    assert joined == {0.0: True, 30.0: False}
+
+
+def test_priority_zone_low_discounts_a_cameras_evidence_there():
+    """[[priority_zones]]: where a zone puts a camera "low", its boxes' evidence with the other cameras counts
+    link_zone_low; "high", no zone, or a cow outside it count in full. "low" wins where two zones overlap."""
+    import mct
+    from common import PriorityZones
+    pts = [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000], [0, 1, 0, 1000]]
+    rail = {"name": "rail", "floor": [[0, 0], [1000, 0], [1000, 300], [0, 300]], "cameras": {"a": "low", "b": "high"}}
+    ev = {}
+    for zones in ("none", "rail"):
+        for where, box in (("in", [0.45, 0.10, 0.55, 0.20]), ("out", [0.45, 0.60, 0.55, 0.70])):
+            cfg = _cfg()
+            cfg["cameras"] = [{"id": c, "mask": [], "floor_points": pts} for c in ("a", "b")]
+            cfg["mct"].update(link_rule="llr", link_dist=160.0, link_zone_low=0.25)
+            cfg["priority_zones"] = [rail] if zones == "rail" else []
+            lk = mct.TrackletLinker(cfg)
+            lk.update_all(0.0, {"a": [{"box": box}], "b": [{"box": box}]})
+            ev[(zones, where)] = next(iter(lk.ev[next(iter(lk.ev))].values()))
+    assert ev[("none", "in")] > 0 and np.isclose(ev[("rail", "in")], 0.25 * ev[("none", "in")])
+    assert ev[("rail", "out")] == ev[("none", "out")]
+    both = PriorityZones({"cameras": [], "mct": {}, "priority_zones": [rail, dict(rail, cameras={"a": "high"})]})
+    assert both.level("a", (500, 100)) == "low" and both.level("b", (500, 100)) == "high"

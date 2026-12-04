@@ -41,8 +41,8 @@ import time
 
 import numpy as np
 
-from common import (ACTIVITIES, DEFAULTS, POSTURES, BoxKalman, blank_excluded, crop, device, in_mask, in_zone,
-                    interpolate_box, iou, load_config, same_place)
+from common import (ACTIVITIES, DEFAULTS, POSTURES, BoxKalman, PriorityZones, blank_excluded, crop, device, in_mask,
+                    in_zone, interpolate_box, iou, load_config, same_place)
 from motion import motion_features
 
 
@@ -425,6 +425,7 @@ class Camera:
         self.id = cam["id"]
         self.mask = cam.get("mask", [])
         self._hole = {}                          # second -> own tracks counted here outside the mask (count_holes)
+        self.pzones = PriorityZones(cfg)          # [[priority_zones]]: a burst's weight in naming where the cow stood
         # [[cameras]] tiles = true: this camera's frames to the detector whole and in square tiles (far cows ~1.8x
         # wider: a row of them seen far off as one box, the barn's cam4), the others as [detector] tiles says
         self.tiles = {"tiles": bool(cam["tiles"])} if cam.get("tiles") is not None else {}
@@ -710,10 +711,12 @@ class Camera:
                      if hasattr(self.gallery, "decide_batch") else
                      [self.gallery.decide(d[1], d[2], t0, d[0]) for d in done])
         for (tid, out, area, feats, rel, valid, motion, boxes, mid_crop, own), decision in zip(done, decisions):
+            zone_w = zone_weight(self.pzones, self.cfg, self.id, boxes[len(boxes) // 2],
+                                 1.0 if out["posture"] == "lying" else 0.0) if self.pzones else None
             self.store.burst((self.id, own, t0, decision["state"], decision["cow"], decision["sim"],
                               decision["margin"], decision["p"], out["rumination"], out["posture"],
                               out["activity"], out["lameness"], out["quality_max"], int(valid.sum()),
-                              int(out["ruminating"])))
+                              int(out["ruminating"]), zone_w))
             if self.cfg["store"].get("keep_fingerprints") and hasattr(self.store, "burst_fp"):
                 self.store.burst_fp(self.id, own, t0, out["fingerprint"], out.get("quality_max"), out.get("frames_mean"))
             if self.cache is not None:
@@ -731,6 +734,34 @@ class Camera:
                    detected=len(sampled), chains=len(chains), cows=cows, crops=crops_n,
                    ruminating=rum_yes, rumination_p=rum_p,
                    parts={k: round(v, 4) for k, v in part.items()})
+
+
+def zone_weight(pzones, cfg, cam, box, p_lying):
+    """A burst's weight in naming ([identity] name_zone_low / _high) by the priority zone where its cow stood - None
+    (counted as 1) off every zone, or for a camera without a floor."""
+    level = pzones.box_level(cam, box, p_lying)
+    return None if level is None else float(cfg["identity"][f"name_zone_{level}"])
+
+
+def fill_zone_weights(store, cfg):
+    """A store's bursts weighed by the [[priority_zones]] of cfg: where each one's cow stood (her track's box nearest
+    the burst's moment, within 3 s) -> bursts.zone_w; None off every zone. -> (bursts weighed low, high)."""
+    pz = PriorityZones(cfg)
+    bursts = store.query("SELECT cam, track, ts FROM bursts")
+    rows, n = [], collections.Counter()
+    for cam, track, ts in bursts:
+        w = None
+        if pz:
+            near = store.query("SELECT x1, y1, x2, y2, p_lying FROM seconds WHERE track = ? AND ts BETWEEN ? AND ? "
+                               "ORDER BY ABS(ts - ?) LIMIT 1", (track, ts - 3.0, ts + 10.0, ts + 3.5))
+            if near:
+                x1, y1, x2, y2, pl = near[0]
+                w = zone_weight(pz, cfg, cam, [x1, y1, x2, y2], pl)
+                if w is not None:
+                    n["low" if w < 1 else "high"] += 1
+        rows.append((w, cam, track, ts))
+    store.set_zone_weights(rows)
+    return n["low"], n["high"]
 
 
 def merge_by_place(gallery, store, cfg, now):
@@ -763,7 +794,7 @@ def merge_by_place(gallery, store, cfg, now):
         return done
     # each track by its own bursts (aliases followed, joins not): a joined pair whose tracks two cameras named
     # differently is the strongest evidence of one cow under two names
-    tm = track_map(store, joins=False)
+    tm = track_map(store, min_share=2 / 3, joins=False)     # sure names only: a merge is hard to undo
     aliases = store.aliases()
     canon = lambda c: aliases.get(c, c)
     apart = {(tm[a], tm[b]) for a, b in store.cannot_link_pairs(since)
@@ -792,7 +823,8 @@ class SharedGallery:
     from each camera's tracker and from the chains of one burst), and a cow confirmed on one
     track is that track's for claim_s - another track seen at the same time cannot be the same
     cow unless its burst is clearly surer (claim_steal_margin); otherwise that cow is ruled out
-    for it and the next one is tried."""
+    for it and the next one is tried. Off by default (claim_s 0): the first track confirmed held her even when it
+    was wrong (p saturates at 1, so no burst was ever surer) - rec_09_11 +4.3 IDF1 without it (GUIDE)."""
 
     def __init__(self, gallery, store, cfg, start_ts):
         self.g, self.store, self.cfg = gallery, store, cfg
@@ -899,7 +931,7 @@ class SharedGallery:
                 res["merged_by_place"] = merged
             self.store.event(ts, "nightly", json.dumps(res))
             self.next_nightly = self._next_hour(ts, self.cfg["farm"]["nightly_hour"])
-        hold = self.cfg["identity"].get("claim_s", 120.0)
+        hold = self.cfg["identity"].get("claim_s", 0.0)
         self.claims = {c: v for c, v in self.claims.items() if ts - v[1] <= hold}
 
     def decide_batch(self, items, ts):

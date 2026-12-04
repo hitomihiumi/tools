@@ -1,6 +1,7 @@
 """Store -> per-cow days -> 3-day CSV -> alerts -> vet verdicts, on 10 synthetic
 days of three cows and one track nobody was identified on. On the last day
 cow B lies far more and cow C ruminates far less; cow A stays normal."""
+import copy
 import csv
 import datetime as dt
 import os
@@ -83,3 +84,32 @@ def test_store_from_older_version():
         st = Store(path)
         st.burst(("cam1", "t1", 1.0, "confirmed", "A", 0.9, 0.2, 0.99, 0.1, "lying", "none", None, 0.5, 175, 0))
         assert st.query("SELECT cow, ruminating, burst_quality FROM bursts") == [("A", 0, None)]
+
+
+def test_priority_zones_weigh_a_groups_bursts_in_naming():
+    """A group joined across two cameras: cam1 (low at the rail, zone_w 0.25) names it B four times, cam2 (high,
+    zone_w 2) A twice - A wins (2 x 2 > 4 x 0.25); without weights B would. pipeline.fill_zone_weights puts each
+    burst's weight from where its track's box was."""
+    import tempfile
+    from pipeline import fill_zone_weights
+    with tempfile.TemporaryDirectory() as d:
+        st = Store(os.path.join(d, "herd.sqlite"))
+        pts = [[0, 0, 0, 0], [1, 0, 1000, 0], [1, 1, 1000, 1000], [0, 1, 0, 1000]]
+        cfg = copy.deepcopy(load_config(None))                      # load_config(None) is DEFAULTS itself
+        cfg["cameras"] = [{"id": c, "mask": [], "floor_points": pts} for c in ("cam1", "cam2")]
+        cfg["priority_zones"] = [{"name": "rail", "floor": [[0, 0], [1000, 0], [1000, 300], [0, 300]],
+                                  "cameras": {"cam1": "low", "cam2": "high"}}]
+        rail, pen = (.45, .10, .55, .20), (.45, .60, .55, .70)
+        st.seconds([(c, t, s, *rail, "standing", "none", 0.0) for c, t in (("cam1", "t1"), ("cam2", "t2")) for s in range(300)])
+        st.seconds([("cam1", "t3", s, *pen, "standing", "none", 0.0) for s in range(300)])
+        for k in range(4):
+            st.burst(("cam1", "t1", 10.0 + 60 * k, "confirmed", "B", .8, .2, .99, 0.1, "standing", "none", None, 0.01, 175))
+            st.burst(("cam1", "t3", 10.0 + 60 * k, "confirmed", "C", .8, .2, .99, 0.1, "standing", "none", None, 0.01, 175))
+        for k in range(2):
+            st.burst(("cam2", "t2", 10.0 + 60 * k, "confirmed", "A", .8, .2, .99, 0.1, "standing", "none", None, 0.01, 175))
+        st.link_tracks(5.0, "t2", "t1")
+        assert report.track_map(st)["t1"] == "B"                     # no weights: the most bursts
+        assert fill_zone_weights(st, cfg) == (4, 2)                  # t3 stood in the pen: no zone
+        assert sorted(set(st.query("SELECT track, zone_w FROM bursts"))) == [("t1", 0.25), ("t2", 2.0), ("t3", None)]
+        tm = report.track_map(st)
+        assert tm["t1"] == tm["t2"] == "A" and tm["t3"] == "C"
