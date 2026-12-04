@@ -59,7 +59,7 @@ def day_expr(cfg):
     return f"date(ts + {off}, 'unixepoch')"
 
 
-def track_map(store, min_share=0.5, joins=True):
+def track_map(store, min_share=0.5, joins=True, lost=None):
     """track -> cow from its confirmed bursts; tracks without a majority are left out.
 
     min_share 0.5: half of a camera's bursts name her (a tie: the first cow by name) - an unnamed track is all
@@ -73,7 +73,8 @@ def track_map(store, min_share=0.5, joins=True):
     camera's name for her side: the join is the evidence), the group takes the name with more bursts - the night
     makes the two names one (pipeline.merge_by_place). Two groups seen together on one camera never take one name
     (_one_name_each: the most bursts first, the other its next name or none). joins=False: each track by its own
-    bursts alone (what the night compares). A burst counts its zone_w ([[priority_zones]]: a camera "low" where the
+    bursts alone (what the night compares). lost {}: filled with {group: (the cow _one_name_each took from it, the group
+    beside it that holds her)}. A burst counts its zone_w ([[priority_zones]]: a camera "low" where the
     cow stood less, "high" more; none 1)."""
     aliases = store.aliases() if hasattr(store, "aliases") else {}   # a merged profile counts as its cow
     named = store.track_names() if joins and hasattr(store, "track_names") else {}
@@ -105,7 +106,7 @@ def track_map(store, min_share=0.5, joins=True):
             if n >= min_share * sum(total.values()):
                 out[group] = cow
     if joins and len(out) > 1:
-        _one_name_each(store, roots, aliases, out, options, totals)
+        _one_name_each(store, roots, aliases, out, options, totals, lost)
     for track, root in roots.items():                          # every joined track is its root's cow
         if root in out:
             out[track] = out[root]
@@ -117,7 +118,7 @@ ONE_NAME_SHARE = 0.6          # ... a group gives up its own name only beside it
 ONE_NAME_MARGIN = 0           # ... and only for a name its cameras gave by more bursts than this over their next (GUIDE)
 
 
-def _one_name_each(store, roots, aliases, out, options, total):
+def _one_name_each(store, roots, aliases, out, options, total, lost=None):
     """Two groups with tracks of one camera alive at once are two cows: not one name. Each group's names to choose
     from: the one it was given, then the others its sure cameras named it (options); the (group, name) with the most
     bursts first (collect.name's rule). A group beside one that took its name first: another of its names only if no
@@ -171,6 +172,8 @@ def _one_name_each(store, roots, aliases, out, options, total):
             continue
         got[g] = cow
         holders[cow].append(g)
+    if lost is not None:                                       # the names it took away, and who holds them
+        lost.update({g: (cow, next((h for h in holders[cow] if clash(g, h)), None)) for g, cow in out.items() if g not in got})
     out.clear()
     out.update(got)
 

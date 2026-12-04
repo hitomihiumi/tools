@@ -341,23 +341,39 @@ def counted_by_none(counted_by, at_once_s=1.5):
 
 
 def unnamed(store, tm):
-    """Why a track has no cow: {track: words} for every track report.track_map left without one."""
+    """Why a track has no cow: {track: words} for every track report.track_map left without one - by its joined
+    group's bursts (what names it): a name taken away beside a group holding it (one name each), sure bursts split
+    (none has half), none sure, none at all."""
+    import report
+    lost = {}
+    report.track_map(store, lost=lost)
+    roots = store.track_roots() if hasattr(store, "track_roots") else {}
     secs = dict(store.query("SELECT track, COUNT(*) FROM seconds GROUP BY track"))
     states, cows = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
     for t, st, cow in store.query("SELECT track, state, cow FROM bursts"):
-        states[t][st] += 1
+        g = roots.get(t, t)
+        states[g][st] += 1
         if st == "confirmed":
-            cows[t][cow] += 1
+            cows[g][cow] += 1
+    grouped = set(roots.values())
     out = {}
     for t, n in secs.items():
         if t in tm:
             continue
-        if cows[t]:
-            out[t] = (f"its sure bursts split between cows ({', '.join(f'{c} {k}' for c, k in cows[t].most_common(3))}) - "
-                      "none has two thirds")
-        elif states[t]:
-            out[t] = (f"{sum(states[t].values())} bursts, none sure enough to name her "
-                      f"({', '.join(f'{k} {v}' for k, v in states[t].items())})")
+        g = roots.get(t, t)
+        whose = "its group's" if g in grouped else "its"
+        if g in lost:
+            cow, h = lost[g]
+            beside = f" (group {h})" if h else ""
+            out[t] = (f"{whose} bursts name {cow} ({', '.join(f'{c} {k:g}' for c, k in cows[g].most_common(3))}), but a "
+                      f"group seen with it on one camera holds {cow}{beside} - one name each, and no other cow its "
+                      "cameras gave it free")
+        elif cows[g]:
+            out[t] = (f"{whose} sure bursts split between cows ({', '.join(f'{c} {k:g}' for c, k in cows[g].most_common(3))})"
+                      " - none has half of a camera's")
+        elif states[g]:
+            out[t] = (f"{sum(states[g].values())} bursts, none sure enough to name her "
+                      f"({', '.join(f'{k} {v}' for k, v in states[g].items())})")
         else:
             out[t] = (f"no burst on this track ({n} s long): a burst comes once a minute, while she is in this "
                       "camera's mask")

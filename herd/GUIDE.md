@@ -803,6 +803,22 @@ newer track itself gone over from cow 12 to 11); no box between two cameras' mas
 cow-moments counted by none are all the detector's misses); one name on two groups seen together on one camera
 only where `ONE_NAME_SHARE` keeps it (11 pairs, 3-44% of the later group's life beside the holder).
 
+**The boxes found without a name: why, and what did not help (tried, not kept).** rec_09_11's claims-off replay
+(82.2%) finds 1021 of your boxes and names none of them (`trial` explains each group on the boxes page: the name
+`_one_name_each` took and who holds it, or what its bursts said). Against your labels: 564 lost a name that was
+wrong - the group beside them held it rightly; 176 lost a right name, but each such group is several cows (a camera's
+track gone from one cow to the next and back: 3-7 of your ids on one group), so its boxes come back half wrong; 192
+are groups whose sure bursts name a different cow each (one of 48 boxes, all your 9: three sure bursts, three cows);
+75 have no burst at all (tracks of seconds). So an unnamed box is mostly the rule declining a wrong name. Tried: a
+group left with none takes the name most of its bursts gave it (`ONE_NAME_FROM_VOTES`, at 1-3 bursts): the nine
+replays -0.04 / 0 on average, first10 unchanged. The gallery: 90% of its bursts are its cow's (2988 of 3330 by your
+labels; its worst cow two thirds one id). Cleaned before the second pass (offline, the kept fingerprints decided
+again): a cow's track pieces nearer another cow's on that camera dropped - 82.2 -> 76.6 / 68.0% (margin 0.05 / 0;
+what it dropped was another cow's 17-20% of the time, 10% by chance), moved there 72.1; single far bursts dropped
+81.4; even exactly the bursts your labels give another id dropped: 79.3 (696 unnamed, but wrong names 798 -> 1220 -
+a purer cow is matched more readily, rightly or not). The next step is the fingerprints themselves (more of a cow's
+sides in the gallery: `--seed-labels`), or tracks that keep their cow.
+
 **A joined track asks its other camera (`link_cross_w` 0.2, `link_cross_confirm` 2).** On 19 Oct three cows
 side by side swapped tracks on cam2 (one walked in front of another and hid her: the hidden cow's track, waiting
 at her place - `still_s` - took the walker's box, an unsure one because a merged box held it) while cam1 saw each
